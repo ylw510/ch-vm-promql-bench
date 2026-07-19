@@ -1,0 +1,14 @@
+# Local config and runtime state
+config.env
+data/*
+!data/.gitkeep
+third_party/*
+!third_party/.gitkeep
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.log
+*.out
+.DS_Store
