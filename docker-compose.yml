@@ -1,0 +1,117 @@
+name: ch-vm-promql-bench
+
+services:
+  clickhouse:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.clickhouse
+    container_name: bench-clickhouse
+    hostname: clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+      - "9093:9093"
+    volumes:
+      - ./data/docker/clickhouse:/var/lib/clickhouse
+      - ./data/docker/clickhouse-logs:/var/log/clickhouse-server
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "clickhouse", "client", "--query", "SELECT 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  victoriametrics:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.victoriametrics
+    container_name: bench-victoriametrics
+    hostname: victoriametrics
+    ports:
+      - "8428:8428"
+    volumes:
+      - ./data/docker/vm:/var/lib/victoria-metrics
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8428/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  phase-exporter:
+    image: python:3.12-alpine
+    container_name: bench-phase-exporter
+    environment:
+      STATE_FILE: /data/bench-exporter-state.json
+    volumes:
+      - ./scripts/phase_exporter.py:/app/phase_exporter.py:ro
+      - ./data:/data
+    command: ["python", "/app/phase_exporter.py"]
+    ports:
+      - "9101:9101"
+
+  cadvisor:
+    # v0.54+ understands Docker 29's containerd snapshotter ("overlayfs").
+    # v0.49 looks for /var/lib/docker/image/overlayfs/layerdb which does not exist.
+    image: gcr.io/cadvisor/cadvisor:v0.54.1
+    container_name: bench-cadvisor
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/run:/var/run:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=10s
+      - --store_container_labels=true
+      - --docker=unix:///var/run/docker.sock
+      - --containerd=/run/containerd/containerd.sock
+      - --containerd-namespace=moby
+      - --enable_metrics=cpu,memory,network
+    ports:
+      - "8080:8080"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: bench-prometheus
+    user: "0"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./data/docker/prometheus:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    depends_on:
+      - cadvisor
+      - phase-exporter
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: bench-grafana
+    user: "0"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: dark
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/etc/grafana/dashboards:ro
+      - ./data/docker/grafana:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus

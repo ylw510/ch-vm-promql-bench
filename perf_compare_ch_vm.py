@@ -41,6 +41,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
+PHASE_FILE = Path(os.environ.get("BENCH_PHASE_FILE", str(DATA_DIR / "bench-phases.json")))
+PHASE_URL = os.environ.get("BENCH_PHASE_URL", "http://127.0.0.1:9101")
 
 TS_TABLE = "prometheus"
 CH_DB_TABLE = "default.prometheus"
@@ -65,6 +67,7 @@ PROMQL_FN: dict[str, str] = {
     "timeSeriesMinOverTimeToGrid": "min_over_time",
     "timeSeriesMaxOverTimeToGrid": "max_over_time",
     "timeSeriesFirstOverTimeToGrid": "first_over_time",
+    "timeSeriesLastOverTimeToGrid": "last_over_time",
     "timeSeriesTsOfFirstOverTimeToGrid": "ts_of_first_over_time",
     "timeSeriesTsOfLastOverTimeToGrid": "ts_of_last_over_time",
     "timeSeriesTsOfMinOverTimeToGrid": "ts_of_min_over_time",
@@ -73,10 +76,13 @@ PROMQL_FN: dict[str, str] = {
     "timeSeriesResetsToGrid": "resets",
     "timeSeriesQuantileOverTimeToGrid": "quantile_over_time",
     "timeSeriesMadOverTimeToGrid": "mad_over_time",
+    "timeSeriesPredictLinearToGrid": "predict_linear",
 }
 
 # PromQL `quantile_over_time(phi, v[d])` — fixed phi for CH/VM comparison.
 QUANTILE_PHI = 0.5
+# PromQL `predict_linear(v[d], t)` — horizon in seconds (equal to the window).
+PREDICT_LINEAR_HORIZON_IS_WINDOW = True
 
 # VictoriaMetrics names that differ from Prometheus / ClickHouse (app/vmselect/promql/rollup.go).
 # - ts_of_*: Prometheus / ClickHouse use ts_of_*; VM uses tfirst/tlast/tmin/tmax_over_time.
@@ -169,12 +175,17 @@ def make_context(args: argparse.Namespace) -> BenchContext:
     )
 
 
-def build_inner_promql(ctx: BenchContext, ch_fn: str, window: int) -> str:
-    promql_fn = PROMQL_FN[ch_fn]
-    range_vec = f'{ctx.selector}[{window}s]'
+def _range_promql(promql_fn: str, ch_fn: str, range_vec: str, window: int) -> str:
     if ch_fn == "timeSeriesQuantileOverTimeToGrid":
         return f'{promql_fn}({QUANTILE_PHI}, {range_vec})'
+    if ch_fn == "timeSeriesPredictLinearToGrid":
+        horizon = window if PREDICT_LINEAR_HORIZON_IS_WINDOW else 3600
+        return f'{promql_fn}({range_vec}, {horizon})'
     return f'{promql_fn}({range_vec})'
+
+
+def build_inner_promql(ctx: BenchContext, ch_fn: str, window: int) -> str:
+    return _range_promql(PROMQL_FN[ch_fn], ch_fn, f'{ctx.selector}[{window}s]', window)
 
 
 def vm_promql_fn(ch_fn: str) -> str:
@@ -182,11 +193,7 @@ def vm_promql_fn(ch_fn: str) -> str:
 
 
 def build_vm_inner_promql(ctx: BenchContext, ch_fn: str, window: int) -> str:
-    promql_fn = vm_promql_fn(ch_fn)
-    range_vec = f'{ctx.selector}[{window}s]'
-    if ch_fn == "timeSeriesQuantileOverTimeToGrid":
-        return f'{promql_fn}({QUANTILE_PHI}, {range_vec})'
-    return f'{promql_fn}({range_vec})'
+    return _range_promql(vm_promql_fn(ch_fn), ch_fn, f'{ctx.selector}[{window}s]', window)
 
 
 def grid_points(start: int, end: int, step: int) -> int:
@@ -283,7 +290,54 @@ def clear_clickhouse(ch_client: str) -> None:
     )
 
 
+def _phase_http(path: str, payload: dict) -> None:
+    body = json.dumps(payload).encode()
+    req = urllib.request.Request(
+        f"{PHASE_URL.rstrip('/')}{path}",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2):
+            pass
+    except Exception:
+        pass
+
+
+def _append_phase_event(event: dict) -> None:
+    PHASE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    events: list = []
+    if PHASE_FILE.is_file():
+        try:
+            events = json.loads(PHASE_FILE.read_text())
+        except json.JSONDecodeError:
+            events = []
+    events.append(event)
+    PHASE_FILE.write_text(json.dumps(events, indent=2))
+
+
+def mark_phase(phase: str, engine: str, active: bool) -> None:
+    event = {
+        "ts": time.time(),
+        "phase": phase,
+        "engine": engine,
+        "active": active,
+    }
+    _append_phase_event(event)
+    _phase_http(
+        "/phase",
+        {"phase": phase, "engine": engine, "active": 1 if active else 0},
+    )
+    print(f"phase: {engine} {phase} {'start' if active else 'end'}", flush=True)
+
+
 def clear_vm(vm_data_path: str, vm_pid_file: str, vm_start_script: str) -> None:
+    reset = os.environ.get("VM_RESET_SCRIPT", "").strip()
+    if reset:
+        print(f"clear VM: {reset}", flush=True)
+        subprocess.run([reset], check=True)
+        return
     print(f"clear VM: stop + wipe {vm_data_path}", flush=True)
     vm_stop(vm_pid_file)
     vm_wipe_storage(vm_data_path)
@@ -299,6 +353,7 @@ def ingest_engine(
     t0: int,
     workers: int,
     batch: int,
+    engine: str,
 ) -> None:
     cmd = [
         sys.executable,
@@ -317,6 +372,10 @@ def ingest_engine(
         str(workers),
         "--batch",
         str(batch),
+        "--engine",
+        engine,
+        "--progress-url",
+        PHASE_URL,
     ]
     print("ingest:", " ".join(cmd), flush=True)
     subprocess.run(cmd, check=True)
@@ -329,26 +388,36 @@ def ingest_all(args: argparse.Namespace, ctx: BenchContext) -> None:
         f"START={ctx.start} END={ctx.end} RANGE_SEC={ctx.range_sec}",
         flush=True,
     )
-    ingest_engine(
-        args.remote_write_script,
-        args.ch_write_url,
-        ctx.series,
-        ctx.samples_per_series,
-        ctx.step_sec,
-        args.t0,
-        args.ingest_workers,
-        args.ingest_batch,
-    )
-    ingest_engine(
-        args.remote_write_script,
-        args.vm_write_url,
-        ctx.series,
-        ctx.samples_per_series,
-        ctx.step_sec,
-        args.t0,
-        args.ingest_workers,
-        args.ingest_batch,
-    )
+    mark_phase("insert", "clickhouse", True)
+    try:
+        ingest_engine(
+            args.remote_write_script,
+            args.ch_write_url,
+            ctx.series,
+            ctx.samples_per_series,
+            ctx.step_sec,
+            args.t0,
+            args.ingest_workers,
+            args.ingest_batch,
+            "clickhouse",
+        )
+    finally:
+        mark_phase("insert", "clickhouse", False)
+    mark_phase("insert", "victoriametrics", True)
+    try:
+        ingest_engine(
+            args.remote_write_script,
+            args.vm_write_url,
+            ctx.series,
+            ctx.samples_per_series,
+            ctx.step_sec,
+            args.t0,
+            args.ingest_workers,
+            args.ingest_batch,
+            "victoriametrics",
+        )
+    finally:
+        mark_phase("insert", "victoriametrics", False)
 
 
 def query_clickhouse(
@@ -362,8 +431,8 @@ def query_clickhouse(
     promql_esc = promql.replace("'", "\\'")
     sql = f"""
 SELECT
-    arrayMap(t -> toUnixTimestamp(t.1), time_series) AS ts,
-    arrayMap(t -> t.2, time_series) AS vals
+    arrayMap(t -> toUnixTimestamp(t.1), samples) AS ts,
+    arrayMap(t -> t.2, samples) AS vals
 FROM prometheusQuery('{TS_TABLE}', '{promql_esc}', {ctx.end})
 SETTINGS allow_experimental_time_series_table = 1,
          allow_experimental_time_series_aggregate_functions = 1,
@@ -755,6 +824,7 @@ def run_benchmark(args: argparse.Namespace, ctx: BenchContext, funcs: list[str])
     )
     print("-" * 110)
 
+    _phase_http("/reset-query", {})
     done = 0
     for step, window in ctx.configs:
         ratio = window // step
@@ -778,6 +848,28 @@ def run_benchmark(args: argparse.Namespace, ctx: BenchContext, funcs: list[str])
                     print(f"  ... benchmark {done}/{cells}", flush=True)
                 continue
             done += 1
+            fn = PROMQL_FN.get(ch_fn, ch_fn)
+            _phase_http(
+                "/query",
+                {
+                    "engine": "clickhouse",
+                    "func": fn,
+                    "step": str(step),
+                    "window": str(window),
+                    "seconds": float(ch_ms) / 1000.0,
+                },
+            )
+            if isinstance(vm_ms, (int, float)):
+                _phase_http(
+                    "/query",
+                    {
+                        "engine": "victoriametrics",
+                        "func": fn,
+                        "step": str(step),
+                        "window": str(window),
+                        "seconds": float(vm_ms) / 1000.0,
+                    },
+                )
             print(
                 f"{ch_fn:<38} {step:>5} {window:>7} {ratio:>5}x "
                 f"{_format_ms(float(ch_ms)):>8} {vm_ms_s:>8} {ch_rows:>12} {vs:>8} {winner:>6}"
@@ -886,11 +978,9 @@ def main() -> int:
     if args.refresh_data:
         if not args.skip_clear:
             clear_clickhouse(args.ch_client)
-            if args.skip_start:
-                vm_stop(args.vm_pid_file)
-                vm_wipe_storage(args.vm_data_path)
-            else:
-                clear_vm(args.vm_data_path, args.vm_pid_file, args.vm_start_script)
+            # Docker: VM_RESET_SCRIPT stops the container, wipes the volume, starts it.
+            # Host: stop / wipe / start via pid file + vm_start.sh.
+            clear_vm(args.vm_data_path, args.vm_pid_file, args.vm_start_script)
         elif not args.skip_start:
             vm_start(args.vm_start_script)
         if not args.skip_ingest:
@@ -906,11 +996,17 @@ def main() -> int:
         return 1
 
     failed = 0
-    if not args.no_correctness:
-        failed = run_correctness(args, ctx, funcs)
-
-    if not args.no_bench:
-        run_benchmark(args, ctx, funcs)
+    if not args.no_correctness or not args.no_bench:
+        mark_phase("query", "clickhouse", True)
+        mark_phase("query", "victoriametrics", True)
+        try:
+            if not args.no_correctness:
+                failed = run_correctness(args, ctx, funcs)
+            if not args.no_bench:
+                run_benchmark(args, ctx, funcs)
+        finally:
+            mark_phase("query", "clickhouse", False)
+            mark_phase("query", "victoriametrics", False)
 
     return 1 if failed else 0
 

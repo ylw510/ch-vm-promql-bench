@@ -1,0 +1,16 @@
+FROM ubuntu:24.04
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata locales libicu74 \
+    && rm -rf /var/lib/apt/lists/* \
+    && locale-gen en_US.UTF-8
+COPY third_party/clickhouse /usr/bin/clickhouse
+RUN chmod +x /usr/bin/clickhouse \
+    && ln -sf /usr/bin/clickhouse /usr/bin/clickhouse-client \
+    && ln -sf /usr/bin/clickhouse /usr/bin/clickhouse-server \
+    && mkdir -p /etc/clickhouse-server/config.d /etc/clickhouse-server/users.d \
+        /var/lib/clickhouse /var/log/clickhouse-server
+COPY docker/clickhouse/config.xml /etc/clickhouse-server/config.xml
+COPY docker/clickhouse/users.xml /etc/clickhouse-server/users.xml
+COPY docker/clickhouse/config.d/ /etc/clickhouse-server/config.d/
+EXPOSE 8123 9000 9093
+ENTRYPOINT ["/usr/bin/clickhouse", "server", "--config-file=/etc/clickhouse-server/config.xml"]

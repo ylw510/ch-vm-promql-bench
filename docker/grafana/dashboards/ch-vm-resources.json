@@ -1,0 +1,1475 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "liveNow": true,
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "title": "Insert (remote_write)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": true
+          },
+          "min": 0,
+          "unit": "ops"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
+      "title": "Write speed (samples/s, ~10s)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "rate(bench_ingest_samples_total{engine=\"clickhouse\"}[20s])",
+          "legendFormat": "ClickHouse",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(bench_ingest_samples_total{engine=\"victoriametrics\"}[20s])",
+          "legendFormat": "VictoriaMetrics",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": true
+          },
+          "min": 0,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": 3,
+      "title": "CPU during insert (1m rate, cores)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "(rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) * on() group_left bench_phase{engine=\"clickhouse\",phase=\"insert\"}",
+          "legendFormat": "ClickHouse",
+          "refId": "A"
+        },
+        {
+          "expr": "(rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) * on() group_left bench_phase{engine=\"victoriametrics\",phase=\"insert\"}",
+          "legendFormat": "VictoriaMetrics",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": true
+          },
+          "min": 0,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": 4,
+      "title": "Memory during insert (working set)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "(container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) * on() group_left bench_phase{engine=\"clickhouse\",phase=\"insert\"}",
+          "legendFormat": "ClickHouse",
+          "refId": "A"
+        },
+        {
+          "expr": "(container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) * on() group_left bench_phase{engine=\"victoriametrics\",phase=\"insert\"}",
+          "legendFormat": "VictoriaMetrics",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 17
+      },
+      "id": 5,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert peak CPU \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"clickhouse\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 17
+      },
+      "id": 6,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p50 CPU \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"clickhouse\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 17
+      },
+      "id": 7,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p90 CPU \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"clickhouse\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 17
+      },
+      "id": 8,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert peak CPU \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"victoriametrics\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 17
+      },
+      "id": 9,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p50 CPU \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"victoriametrics\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 17
+      },
+      "id": 10,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p90 CPU \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"victoriametrics\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 21
+      },
+      "id": 11,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert peak memory \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) and on() (bench_phase{engine=\"clickhouse\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 21
+      },
+      "id": 12,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p50 memory \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) and on() (bench_phase{engine=\"clickhouse\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 21
+      },
+      "id": 13,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p90 memory \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) and on() (bench_phase{engine=\"clickhouse\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 21
+      },
+      "id": 14,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert peak memory \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) and on() (bench_phase{engine=\"victoriametrics\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 21
+      },
+      "id": 15,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p50 memory \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) and on() (bench_phase{engine=\"victoriametrics\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 21
+      },
+      "id": 16,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Insert p90 memory \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) and on() (bench_phase{engine=\"victoriametrics\",phase=\"insert\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "id": 17,
+      "title": "Query (PromQL / prometheusQuery)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": true
+          },
+          "min": 0,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "id": 18,
+      "title": "CPU during query (1m rate)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "(rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) * on() group_left bench_phase{engine=\"clickhouse\",phase=\"query\"}",
+          "legendFormat": "ClickHouse",
+          "refId": "A"
+        },
+        {
+          "expr": "(rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) * on() group_left bench_phase{engine=\"victoriametrics\",phase=\"query\"}",
+          "legendFormat": "VictoriaMetrics",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": true
+          },
+          "min": 0,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "id": 19,
+      "title": "Memory during query (working set)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "(container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) * on() group_left bench_phase{engine=\"clickhouse\",phase=\"query\"}",
+          "legendFormat": "ClickHouse",
+          "refId": "A"
+        },
+        {
+          "expr": "(container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) * on() group_left bench_phase{engine=\"victoriametrics\",phase=\"query\"}",
+          "legendFormat": "VictoriaMetrics",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 34
+      },
+      "id": 20,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query peak CPU \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"clickhouse\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 34
+      },
+      "id": 21,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p50 CPU \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"clickhouse\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 34
+      },
+      "id": 22,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p90 CPU \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-clickhouse.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"clickhouse\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 34
+      },
+      "id": 23,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query peak CPU \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"victoriametrics\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 34
+      },
+      "id": 24,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p50 CPU \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"victoriametrics\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 34
+      },
+      "id": 25,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p90 CPU \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((rate(container_cpu_usage_seconds_total{image=~\".*ch-vm-promql-bench-victoriametrics.*\",cpu=\"total\"}[1m])) and on() (bench_phase{engine=\"victoriametrics\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 38
+      },
+      "id": 26,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query peak memory \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) and on() (bench_phase{engine=\"clickhouse\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 38
+      },
+      "id": 27,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p50 memory \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) and on() (bench_phase{engine=\"clickhouse\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 38
+      },
+      "id": 28,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p90 memory \u00b7 ClickHouse",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-clickhouse.*\"}) and on() (bench_phase{engine=\"clickhouse\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 38
+      },
+      "id": 29,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query peak memory \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max_over_time(((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) and on() (bench_phase{engine=\"victoriametrics\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 38
+      },
+      "id": 30,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p50 memory \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) and on() (bench_phase{engine=\"victoriametrics\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 38
+      },
+      "id": 31,
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "title": "Query p90 memory \u00b7 VictoriaMetrics",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.9, ((container_memory_working_set_bytes{image=~\".*ch-vm-promql-bench-victoriametrics.*\"}) and on() (bench_phase{engine=\"victoriametrics\",phase=\"query\"} == 1))[$__range:10s])",
+          "legendFormat": "v",
+          "refId": "A",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "id": 32,
+      "title": "over_time query latency (use Latency function above)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Filtered by the Latency function dropdown. Insert/query CPU and memory ignore it.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "function"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "window"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ClickHouse"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VictoriaMetrics"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 43
+      },
+      "id": 33,
+      "title": "$func \u00b7 step \u00d7 window \u00b7 ClickHouse vs VictoriaMetrics",
+      "type": "table",
+      "targets": [
+        {
+          "expr": "bench_query_duration_seconds{func=~\"$func\"}",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "{{engine}}",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByLabels",
+          "options": {
+            "join": [
+              "func",
+              "step",
+              "window"
+            ],
+            "value": "engine"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "func": 0,
+              "step": 1,
+              "window": 2,
+              "clickhouse": 3,
+              "victoriametrics": 4
+            },
+            "renameByName": {
+              "func": "function",
+              "step": "step",
+              "window": "window",
+              "clickhouse": "ClickHouse",
+              "victoriametrics": "VictoriaMetrics"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "function"
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "enablePagination": true
+        }
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "decimals": 3,
+          "min": 0,
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "grid"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "clickhouse"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "ClickHouse"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#73BF69",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "victoriametrics"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "VictoriaMetrics"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#F2CC0C",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 57
+      },
+      "id": 34,
+      "title": "$func \u00b7 latency by step/window",
+      "type": "barchart",
+      "options": {
+        "orientation": "vertical",
+        "xTickLabelRotation": 0,
+        "showValue": "auto",
+        "stacking": "none",
+        "xField": "grid",
+        "groupWidth": 0.7,
+        "barWidth": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "bench_query_duration_seconds{func=~\"$func\"}",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "{{engine}}",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByLabels",
+          "options": {
+            "join": [
+              "grid"
+            ],
+            "value": "engine"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "func": true,
+              "step": true,
+              "window": true
+            },
+            "indexByName": {
+              "grid": 0,
+              "clickhouse": 1,
+              "victoriametrics": 2
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "grid"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": [
+    "clickhouse",
+    "victoriametrics",
+    "cadvisor",
+    "bench"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "func",
+        "label": "Latency function",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(bench_query_duration_seconds, func)",
+        "query": "label_values(bench_query_duration_seconds, func)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": false,
+        "allValue": ".*",
+        "hide": 0,
+        "current": {
+          "text": "sum_over_time",
+          "value": "sum_over_time"
+        }
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "CH vs VM \u00b7 insert/query CPU & memory",
+  "uid": "ch-vm-resources",
+  "version": 2
+}

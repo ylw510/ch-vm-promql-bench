@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import json
 import math
+import os
 import struct
 import sys
 import time
@@ -78,6 +80,23 @@ def encode_write_request(timeseries_msgs: list[bytes]) -> bytes:
     return b"".join(len_delim(1, ts) for ts in timeseries_msgs)
 
 
+def report_ingest(progress_url: str, engine: str, samples: int, reset: bool = False) -> None:
+    if not progress_url or not engine:
+        return
+    payload = json.dumps(
+        {"engine": engine, "samples": samples, "reset": reset}
+    ).encode()
+    try:
+        requests.post(
+            f"{progress_url.rstrip('/')}/ingest",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            timeout=2,
+        )
+    except requests.RequestException:
+        pass
+
+
 def post_request(url: str, body: bytes, retries: int = 3) -> tuple[int, str]:
     compressed = snappy_compress(body)
     headers = {
@@ -126,7 +145,14 @@ def main() -> int:
     p.add_argument("--t0-ms", type=int, default=1_704_067_200_000)  # 2024-01-01 UTC
     p.add_argument("--name", default="bench_metric")
     p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--engine", default="", help="clickhouse|victoriametrics for ingest metrics")
+    p.add_argument(
+        "--progress-url",
+        default=os.environ.get("BENCH_PHASE_URL", ""),
+        help="phase-exporter base URL (env: BENCH_PHASE_URL)",
+    )
     args = p.parse_args()
+    report_ingest(args.progress_url, args.engine, 0, reset=True)
 
     total = args.series * args.samples_per_series
     print(
@@ -158,6 +184,7 @@ def main() -> int:
         for code, txt, sz in ex.map(work, tasks):
             if 200 <= code < 300:
                 sent += sz
+                report_ingest(args.progress_url, args.engine, sz)
             else:
                 failed += sz
                 if failed <= 200_000:  # cap logs

@@ -1,0 +1,6 @@
+<clickhouse>
+    <logger>
+        <level replace="replace">information</level>
+        <console replace="replace">1</console>
+    </logger>
+</clickhouse>
