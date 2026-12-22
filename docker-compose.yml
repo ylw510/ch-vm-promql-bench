@@ -1,0 +1,145 @@
+name: ch-vm-promql-bench
+
+services:
+  clickhouse:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.clickhouse
+    container_name: bench-clickhouse
+    hostname: clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+      - "9093:9093"
+    volumes:
+      - ./data/docker/clickhouse:/var/lib/clickhouse
+      - ./data/dashboard:/var/lib/clickhouse/user_files/bench:ro
+      - ./data/docker/clickhouse-logs:/var/log/clickhouse-server
+      - ./docker/clickhouse/config.d:/etc/clickhouse-server/config.d:ro
+      - ./docker/clickhouse/users.d:/etc/clickhouse-server/users.d:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "clickhouse", "client", "--query", "SELECT 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:${VM_VERSION:-v1.155.0}
+    container_name: bench-victoriametrics
+    hostname: victoriametrics
+    ports:
+      - "8428:8428"
+    volumes:
+      - ./data/docker/vm:/victoria-metrics-data
+    command:
+      - -storageDataPath=/victoria-metrics-data
+      - -httpListenAddr=:8428
+      - -retentionPeriod=100y
+      - -search.maxPointsPerTimeseries=500000
+      - -search.disableCache
+    healthcheck:
+      # Official image is Alpine minirootfs: wget, no curl.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8428/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  phase-exporter:
+    image: python:3.12-alpine
+    container_name: bench-phase-exporter
+    environment:
+      STATE_FILE: /data/bench-exporter-state.json
+      HISTORY_DIR: /data/history
+      CLICKHOUSE_URL: http://clickhouse:8123
+      VICTORIAMETRICS_URL: http://victoriametrics:8428
+    volumes:
+      - ./scripts/dashboard_data.py:/app/dashboard_data.py:ro
+      - ./scripts/phase_exporter.py:/app/phase_exporter.py:ro
+      - ./data:/data
+    command: ["python", "/app/phase_exporter.py"]
+    ports:
+      - "9101:9101"
+
+  cadvisor:
+    # v0.54+ understands Docker 29's containerd snapshotter ("overlayfs").
+    # v0.49 looks for /var/lib/docker/image/overlayfs/layerdb which does not exist.
+    image: gcr.io/cadvisor/cadvisor:v0.54.1
+    container_name: bench-cadvisor
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/run:/var/run:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    command:
+      # Docker API supplies compose names (bench-clickhouse). containerd.sock
+      # is still mounted so v0.54 can resolve overlayfs rootfs on Docker 29,
+      # but we do not pass --containerd: that factory labels name= as the
+      # 64-char id, so every recreate becomes a new Prometheus series.
+      - --docker_only=true
+      - --housekeeping_interval=5s
+      - --allow_dynamic_housekeeping=false
+      - --store_container_labels=true
+      - --docker=unix:///var/run/docker.sock
+      - --enable_metrics=cpu,memory,network
+    ports:
+      - "8080:8080"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: bench-prometheus
+    user: "0"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./data/docker/prometheus:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    depends_on:
+      - cadvisor
+      - phase-exporter
+
+  grafana-plugin:
+    image: python:3.12-alpine
+    volumes:
+      - ./scripts/install_grafana_plugin.py:/install.py:ro
+      - ./docker/grafana/plugins:/plugins
+    command: ["python", "/install.py", "--dir", "/plugins"]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: bench-grafana
+    user: "0"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: dark
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 5s
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/ch-vm-overview.json
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/etc/grafana/dashboards:ro
+      - ./docker/grafana/plugins:/var/lib/grafana/plugins:ro
+      - ./data/docker/grafana:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+      grafana-plugin:
+        condition: service_completed_successfully

@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      # Container id changes on every recreate. Keep the Docker name so
+      # bench-clickhouse is one series for the life of the compose project.
+      - regex: "id|container_label_.*"
+        action: labeldrop
+  - job_name: bench-phase
+    static_configs:
+      - targets: ["phase-exporter:9101"]
+  - job_name: victoriametrics
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["victoriametrics:8428"]

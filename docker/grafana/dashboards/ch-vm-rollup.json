@@ -1,0 +1,2530 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Benchmark Overview",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-overview"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Write amplification",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-write"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Query latency & correctness",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-query-latency"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "History \u00b7 A/B",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-history"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CPU & memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-resources"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CH memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-memory"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "VM memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/vm-memory"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CH async insert",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-async-insert"
+    }
+  ],
+  "liveNow": true,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Compared",
+      "description": "One vote per matched scale, query and client count. Median gain = median of each engine's OFF / ON latency. Greater than 1 is faster.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT count() FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) AND status='passed'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#A0B6D5"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "CH faster \u00b7 on",
+      "description": "One vote per matched scale, query and client count. Median gain = median of each engine's OFF / ON latency. Greater than 1 is faster.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(ch_on<vm_on) FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) AND status='passed'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F7CF50"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "VM faster \u00b7 on",
+      "description": "One vote per matched scale, query and client count. Median gain = median of each engine's OFF / ON latency. Greater than 1 is faster.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(vm_on<ch_on) FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) AND status='passed'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#40DBCC"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "CH gain \u00b7 P50",
+      "description": "One vote per matched scale, query and client count. Median gain = median of each engine's OFF / ON latency. Greater than 1 is faster.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT quantileExactInclusiveOrNull(0.5)(ch_off/ch_on) FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) AND status='passed'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:\u00d7",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F7CF50"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "VM gain \u00b7 P50",
+      "description": "One vote per matched scale, query and client count. Median gain = median of each engine's OFF / ON latency. Greater than 1 is faster.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT quantileExactInclusiveOrNull(0.5)(vm_off/vm_on) FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) AND status='passed'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:\u00d7",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#40DBCC"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "Not ranked",
+      "description": "One vote per matched scale, query and client count. Median gain = median of each engine's OFF / ON latency. Greater than 1 is faster.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(NOT (status='passed')) FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring})",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#E58E61"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "Coverage by scale \u00b7 cases and workload counts",
+      "description": "One complete scale has 49 case IDs and 81 workloads with up to 16 clients. C cold, H full hit, S sliding, Z zoom, K key change, E subexpressions, R live, P concurrency. Counts reflect current filters.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT profile AS scale,\n        toUInt64(max(samples)) AS base_samples, uniqExact(splitByChar('.',case_id)[1]) AS cases,\n        countIf(startsWith(case_id,'C')) AS C, countIf(startsWith(case_id,'H')) AS H, countIf(startsWith(case_id,'S')) AS S, countIf(startsWith(case_id,'Z')) AS Z, countIf(startsWith(case_id,'K')) AS K, countIf(startsWith(case_id,'E')) AS E, countIf(startsWith(case_id,'R')) AS R, countIf(startsWith(case_id,'P')) AS P, count() AS workloads, countIf(status='passed') AS ranked\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) GROUP BY profile ORDER BY profile",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "h": 6,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "base_samples"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 168
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "title": "HTTP latency \u00b7 P50 by workload",
+      "description": "Hover to see the PromQL for each of the 12 slowest matched workloads by cache-on P50. All variants appear below.",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT\n        concat(rightPadUTF8(concat(profile, ' \u00b7 ', case_id, if(workers=1,'',concat(' \u00d7', toString(toUInt32(workers))))),14,' '),' \u00b7 PromQL ',promql,\n            if(case_id='P5' AND workers>1,concat('  (+',toString(toUInt32(workers)-1),' variants)'),'')) AS workload,\n        ch_on AS `CH on`, ch_off AS `CH off`, vm_on AS `VM on`, vm_off AS `VM off`\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) AND status='passed' ORDER BY greatest(ch_on, vm_on) DESC, profile, indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)), splitByChar('.',case_id)[1], indexOf(['rate','group','avg'],splitByChar('.',case_id)[2]), workers LIMIT 12",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "orientation": "vertical",
+        "stacking": "none",
+        "xField": "workload",
+        "groupWidth": 0.78,
+        "barWidth": 0.89,
+        "showValue": "never",
+        "xTickLabelRotation": 0,
+        "xTickLabelMaxLength": 14,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "h": 9,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "decimals": 2,
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH on"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F7CF50"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH off"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B58035"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM on"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#40DBCC"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM off"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#417BA8"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "title": "Cache on vs off \u00b7 P50 in ms",
+      "description": "CH / VM below 1 means ClickHouse was faster with both caches on. Gain is OFF / ON. Rows with unmatched names, grids, live boundaries or cache publication problems do not enter rankings.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT concat(profile, ' \u00b7 ', case_id, if(workers=1,'',concat(' \u00d7', toString(toUInt32(workers))))) AS workload, promql AS PromQL, toUInt32(inputs) AS inputs,\n        round(ch_on,3) AS `CH on`, round(ch_off,3) AS `CH off`, round(vm_on,3) AS `VM on`, round(vm_off,3) AS `VM off`,\n        if(status='passed',round(ch_on/vm_on,2),NULL) AS `CH / VM`,\n        if(status='passed',round(ch_off/ch_on,2),NULL) AS `CH gain`,\n        if(status='passed',round(vm_off/vm_on,2),NULL) AS `VM gain`, if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status) AS validation, requests AS n\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) ORDER BY profile, indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)), splitByChar('.',case_id)[1], indexOf(['rate','group','avg'],splitByChar('.',case_id)[2]), workers",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "h": 12,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH / VM"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "transparent"
+                    },
+                    {
+                      "value": 0,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.8,
+                      "color": "blue"
+                    },
+                    {
+                      "value": 1.2,
+                      "color": "orange"
+                    },
+                    {
+                      "value": 2,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PromQL"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 385
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "title": "Executed PromQL \u00b7 all variants",
+      "description": "One row per actual query string. Mixed-expression batches and live rounds can use multiple expressions.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT concat(profile, ' \u00b7 ', case_id, if(workers=1,'',concat(' \u00d7', toString(toUInt32(workers))))) AS workload, promql AS PromQL,\n        min(seq) AS first_request, count() AS requests_per_arm\n        FROM file('bench/rollqueries_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE (run,profile,case_id,workers) IN (\n            SELECT run,profile,case_id,toUInt32(workers) FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}))\n        GROUP BY profile,case_id,workers,promql ORDER BY profile, indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)), splitByChar('.',case_id)[1], indexOf(['rate','group','avg'],splitByChar('.',case_id)[2]), workers, first_request",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "h": 9,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PromQL"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 815
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "title": "Results by category \u00b7 median gain with caching",
+      "description": "Each workload contributes one ratio. Gain above 1 means caching helped. CH / VM below 1 favors ClickHouse.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT profile AS scale, family AS category,\n        count() AS compared, countIf(ch_on < vm_on) AS CH_faster, countIf(vm_on < ch_on) AS VM_faster,\n        round(quantileExactInclusive(0.5)(ch_off/ch_on),2) AS `CH gain`,\n        round(quantileExactInclusive(0.5)(vm_off/vm_on),2) AS `VM gain`,\n        round(quantileExactInclusive(0.5)(ch_on/vm_on),2) AS `CH / VM`\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) AND status='passed' GROUP BY profile, family ORDER BY profile, min(indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)))",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "h": 10,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH / VM"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "transparent"
+                    },
+                    {
+                      "value": 0,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.8,
+                      "color": "blue"
+                    },
+                    {
+                      "value": 1.2,
+                      "color": "orange"
+                    },
+                    {
+                      "value": 2,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "category"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 205
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "title": "Individual requests \u00b7 cache on",
+      "description": "Select a case to inspect its first 1024 cache-on requests. Defaults to S1.rate if available, then the largest matching workload. The x-axis counts submissions across rounds, including concurrent clients. Unranked cases show raw latency only.",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT\n        concat(rightPadUTF8(concat(profile,' \u00b7 ',case_id,' #',toString(seq)),20,' '),' \u00b7 PromQL ',promql) AS workload,\n        maxIf(ms,engine='ch') AS `CH on`, maxIf(ms,engine='vm') AS `VM on`\n        FROM file('bench/rolltrace_*.jsonl', JSONCompactEachRowWithNamesAndTypes) AS t\n        INNER JOIN file('bench/rollqueries_*.jsonl', JSONCompactEachRowWithNamesAndTypes) AS q USING (run,profile,case_id,workers,seq)\n        WHERE (run,profile,case_id,workers) IN (\n            SELECT run,profile,case_id,toUInt32(workers) FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring})\n            ORDER BY case_id!='S1.rate', requests DESC, profile, indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)), splitByChar('.',case_id)[1], indexOf(['rate','group','avg'],splitByChar('.',case_id)[2]), workers LIMIT 1)\n        GROUP BY profile,case_id,seq,promql ORDER BY seq LIMIT 1024",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "orientation": "vertical",
+        "stacking": "none",
+        "xField": "workload",
+        "groupWidth": 0.96,
+        "barWidth": 1,
+        "showValue": "never",
+        "xTickLabelRotation": 0,
+        "xTickLabelMaxLength": 20,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xTickLabelSpacing": 200
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "h": 9,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "decimals": 2,
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH on"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F7CF50"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH off"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B58035"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM on"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#40DBCC"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM off"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#417BA8"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "title": "Cache lookups \u00b7 scope includes subexpressions",
+      "description": "Only timed cache-on lookups. VM counters come from the isolated process, with seed traces subtracted. One HTTP request can contain multiple lookups. Full, partial and miss totals need not match the request count.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT concat(profile, ' \u00b7 ', case_id, if(workers=1,'',concat(' \u00d7', toString(toUInt32(workers))))) AS workload,\n        ch_full AS CH_full, ch_partial AS CH_partial, ch_miss AS CH_miss, ch_bypass AS CH_bypass,\n        vm_full AS VM_full, vm_partial AS VM_partial, vm_miss AS VM_miss, ch_prefetch AS CH_prefetch,\n        ch_read_points AS CH_reused, ch_written_points AS CH_written, ch_coalesced AS CH_coalesced\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) ORDER BY profile, indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)), splitByChar('.',case_id)[1], indexOf(['rate','group','avg'],splitByChar('.',case_id)[2]), workers",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "h": 9,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "title": "Tail latency and batch throughput",
+      "description": "Milliseconds. P95 requires at least 20 requests per arm. QPS divides requests by sum of batch durations, excluding idle time.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT concat(profile, ' \u00b7 ', case_id, if(workers=1,'',concat(' \u00d7', toString(toUInt32(workers))))) AS workload, requests AS n,\n        round(ch_on_mean,2) AS CH_mean_ms, round(vm_on_mean,2) AS VM_mean_ms,\n        round(ch_on_p95,2) AS CH_on_P95, round(vm_on_p95,2) AS VM_on_P95,\n        round(ch_off_p95,2) AS CH_off_P95, round(vm_off_p95,2) AS VM_off_P95,\n        round(ch_on_qps,1) AS CH_on_QPS, round(vm_on_qps,1) AS VM_on_QPS,\n        round(ch_off_qps,1) AS CH_off_QPS, round(vm_off_qps,1) AS VM_off_QPS\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) ORDER BY profile, indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)), splitByChar('.',case_id)[1], indexOf(['rate','group','avg'],splitByChar('.',case_id)[2]), workers",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "h": 9,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "title": "Validation and query details",
+      "description": "Inputs is the target series count per selector after filtering. Output series and points describe the first ClickHouse cache-on response. label_diff is a retained metric name. grid_diff means the engines evaluated different timestamps.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT concat(profile, ' \u00b7 ', case_id, if(workers=1,'',concat(' \u00d7', toString(toUInt32(workers))))) AS workload, if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status) AS validation,\n        promql, inputs, output_series, points, span AS range_s, step AS step_s, interval AS scrape_s,\n        ch_overflow, ch_rejected, vm_oversize, ch_read_rows, ch_cpu_us\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) ORDER BY profile, indexOf(['C','H','S','Z','K','E','R','P'],left(case_id,1)), splitByChar('.',case_id)[1], indexOf(['rate','group','avg'],splitByChar('.',case_id)[2]), workers",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 77,
+        "h": 10,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "title": "Run and binary identity",
+      "description": "Base samples exclude extra lookback, live and companion metrics. Full fingerprints are stored in config.json.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT DISTINCT profile, samples AS base_samples, rounds, threads, read_ahead,\n        ch_version, substring(ch_sha,1,16) AS CH_SHA256, vm_version, substring(vm_sha,1,16) AS VM_SHA256\n        FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring}) AND (${validation:sqlstring}='All' OR if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status)=${validation:sqlstring}) ORDER BY profile",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 87,
+        "h": 6,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "workload"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "validation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promql"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vm_version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 410
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM_SHA256"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 176
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "clickhouse",
+    "victoriametrics",
+    "cadvisor",
+    "bench"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT run FROM (SELECT DISTINCT run FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes)\n        UNION ALL SELECT 'No completed runs' AS run WHERE NOT EXISTS (SELECT 1 FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes)))\n        ORDER BY run DESC",
+        "definition": "SELECT run FROM (SELECT DISTINCT run FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes)\n        UNION ALL SELECT 'No completed runs' AS run WHERE NOT EXISTS (SELECT 1 FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes)))\n        ORDER BY run DESC",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "scale",
+        "label": "Scale",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT profile AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring}) GROUP BY opt ORDER BY opt!='All', opt, opt",
+        "definition": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT profile AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring}) GROUP BY opt ORDER BY opt!='All', opt, opt",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "category",
+        "label": "Category",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT family AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring})) GROUP BY opt ORDER BY opt!='All', indexOf(['Cold','Full hit','Sliding','Zoom','Key change','Subexpressions','Live','Concurrency'],opt), opt",
+        "definition": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT family AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring})) GROUP BY opt ORDER BY opt!='All', indexOf(['Cold','Full hit','Sliding','Zoom','Key change','Subexpressions','Live','Concurrency'],opt), opt",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "test",
+        "label": "Case",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT case_id AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring})) GROUP BY opt ORDER BY opt!='All', indexOf(['C','H','S','Z','K','E','R','P'],left(opt,1)), splitByChar('.',opt)[1], indexOf(['rate','group','avg'],splitByChar('.',opt)[2]), opt",
+        "definition": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT case_id AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring})) GROUP BY opt ORDER BY opt!='All', indexOf(['C','H','S','Z','K','E','R','P'],left(opt,1)), splitByChar('.',opt)[1], indexOf(['rate','group','avg'],splitByChar('.',opt)[2]), opt",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "clients",
+        "label": "Clients",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT toString(toUInt32(workers)) AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring})) GROUP BY opt ORDER BY opt!='All', toUInt32OrZero(opt), opt",
+        "definition": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT toString(toUInt32(workers)) AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring})) GROUP BY opt ORDER BY opt!='All', toUInt32OrZero(opt), opt",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "validation",
+        "label": "Validation",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status) AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring})) GROUP BY opt ORDER BY opt!='All', opt, opt",
+        "definition": "SELECT opt FROM (SELECT 'All' AS opt UNION ALL\n            SELECT if(ch_rejected>0 AND ch_overflow=0 AND vm_oversize=0,'write_rejected',status) AS opt FROM file('bench/rollup_*.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run=${run:sqlstring} AND (${scale:sqlstring}='All' OR profile=${scale:sqlstring}) AND (${category:sqlstring}='All' OR family=${category:sqlstring}) AND (${test:sqlstring}='All' OR case_id=${test:sqlstring}) AND (${clients:sqlstring}='All' OR toString(toUInt32(workers))=${clients:sqlstring})) GROUP BY opt ORDER BY opt!='All', opt, opt",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "timezone": "browser",
+  "title": "CH vs VM \u00b7 Rollup cache",
+  "uid": "ch-vm-rollup",
+  "version": 5
+}

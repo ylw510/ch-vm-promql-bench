@@ -1,0 +1,28 @@
+<clickhouse>
+    <prometheus>
+        <port>9093</port>
+        <handlers>
+            <timeseries_remote_write>
+                <url>/write</url>
+                <handler>
+                    <type>remote_write</type>
+                    <table>default.prometheus</table>
+                </handler>
+            </timeseries_remote_write>
+            <prometheus_query_instant>
+                <url>/api/v1/query</url>
+                <handler>
+                    <type>query_api</type>
+                    <table>default.prometheus</table>
+                </handler>
+            </prometheus_query_instant>
+            <prometheus_query_range>
+                <url>/api/v1/query_range</url>
+                <handler>
+                    <type>query_api</type>
+                    <table>default.prometheus</table>
+                </handler>
+            </prometheus_query_range>
+        </handlers>
+    </prometheus>
+</clickhouse>
