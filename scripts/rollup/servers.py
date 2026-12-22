@@ -1,9 +1,9 @@
 """Start two private loopback servers and load identical integer-valued samples."""
+import hashlib
 import http.client
 import json
 import os
 from contextlib import ExitStack, contextmanager
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import select
 import socket
@@ -12,6 +12,8 @@ import tempfile
 import time
 from urllib.parse import urlencode
 from xml.sax.saxutils import escape
+
+from .. import remote_write
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / "build"
@@ -53,6 +55,7 @@ def servers(options, out):
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as directory, ExitStack() as stack:
         work = Path(directory)
+        binary = remote_write.build_replay(work)
         with ExitStack() as sockets:
             ports = []
             for _ in range(3):
@@ -82,7 +85,9 @@ def servers(options, out):
 <profile>default</profile><quota>default</quota></default></users><quotas><default/></quotas>
 <prometheus><port>{prom}</port><handlers><range>
     <url>/api/v1/query_range</url><handler><type>query_api</type><table>default.rc</table></handler>
-</range></handlers></prometheus>
+</range><ingest>
+    <url>/write</url><handler><type>remote_write</type><table>default.rc</table></handler>
+</ingest></handlers></prometheus>
 </clickhouse>""")
         vm_args = [str(options.vm_bin.resolve()), f"-httpListenAddr=127.0.0.1:{vm}",
                    "-storageDataPath=vm", "-memory.allowedBytes=4294967296",
@@ -91,7 +96,7 @@ def servers(options, out):
                    # VM accounts for selected storage blocks, including samples outside a short query range.
                    "-search.maxSamplesPerQuery=2000000000",
                    "-search.maxUniqueTimeseries=1200000", "-search.maxConcurrentRequests=16",
-                   "-search.latencyOffset=0s", "-search.maxQueryDuration=180s", "-import.maxLineLen=8MB"]
+                   "-search.latencyOffset=0s", "-search.maxQueryDuration=180s"]
         ch_args = [str(options.ch_bin.resolve()), "server", "--config-file", str(cfg)]
         (out / "commands.json").write_text(json.dumps([ch_args, vm_args], indent=2))
         for name, args, port in [("ch", ch_args, prom), ("vm", vm_args, vm)]:
@@ -100,6 +105,7 @@ def servers(options, out):
         for name, port in zip(("sql", "ch", "vm"), ports):
             clients[name] = http.client.HTTPConnection("127.0.0.1", port, timeout=210)
             stack.callback(clients[name].close)
+        clients["loader"] = RollupLoader(binary, out, options)
         yield clients
 
 
@@ -107,62 +113,61 @@ def sql(clients, statement):
     return request(clients["sql"], "/", statement.encode()).decode().strip()
 
 
-INSERT = """INSERT INTO rc (metric_name, tags, samples)
-SELECT metric['__name__'], mapFilter((k,v) -> k != '__name__',metric),
-       arrayZip(arrayMap(t -> fromUnixTimestamp64Milli(t),timestamps),values)
-FROM input('metric Map(String,String), timestamps Array(Int64), values Array(Float64)') FORMAT JSONEachRow"""
+class RollupLoader:
+    """Prepare a single stream for each history segment or live append."""
+
+    def __init__(self, binary, out, options):
+        self.binary = binary
+        self.out = out
+        self.options = options
+
+    def write(self, clients, metric, series, start, points, interval, panel, origin):
+        # Keep a whole series together when possible. Split very long ranges
+        # on time boundaries, keeping each group on one replay connection.
+        batch = min(points, 100_000)
+        rows = min(series, 1_000_000 // batch)
+        spec = remote_write.plan(series, points, rows, batch, start * 1000, interval * 1000,
+                                 metric, labels=7, profile="rollup-v1", panel=panel, origin_ms=origin * 1000)
+        endpoints = {"ch": f"http://127.0.0.1:{clients['ch'].port}/write",
+                     "vm": f"http://127.0.0.1:{clients['vm'].port}/api/v1/write"}
+        if self.options.dataset_dir and not metric.startswith("live_requests_"):
+            result = self.cached(spec, endpoints)
+        else:
+            meta = remote_write.stream(self.binary, spec, self.options.generator_workers,
+                                       self.options.ingest_workers, endpoints["ch"], endpoints["vm"])
+            result = dict(mode="stream", dataset=meta)
+        meta = result["dataset"]
+        if meta["samples"] != series * points:
+            raise ValueError(f"Incomplete {metric} replay")
+        request(clients["vm"], "/internal/force_flush")
+        with (self.out / "loads.jsonl").open("a") as log:
+            print(json.dumps(result), file=log)
+        return meta["samples"]
+
+    def cached(self, spec, endpoints):
+        # History segments have distinct time ranges and counter origins.
+        key = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+        directory = self.options.dataset_dir / key
+        reused = directory.exists()
+        if reused:
+            meta = remote_write.metadata(directory)
+            if any(meta.get(k, 0) != v for k, v in spec.items()):
+                raise ValueError(f"Wrong dataset in {directory}")
+        else:
+            directory.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=directory.parent) as tmp:
+                staging = Path(tmp) / "new"
+                meta = remote_write.prepare_plan(staging, spec, self.binary,
+                                                 self.options.generator_workers, self.options.shard_mib)
+                staging.rename(directory)
+        stats = {name: remote_write.replay(directory, url, self.options.ingest_workers,
+                                          0, name, "", self.binary, quiet=True)
+                 for name, url in endpoints.items()}
+        return dict(mode="replay", key=key, reused=reused, dataset=meta, ingest=stats)
 
 
 def load(clients, metric, series, start, points, interval, panel, origin):
-    """Generate bounded batches once in ClickHouse and send identical JSON lines to both engines."""
-    if metric == "cpu_usage":
-        value = "((i * 37 + number * 43) % 1009)"
-    elif metric == "rc_sparse":
-        value = "((i + number) % 101)"
-    else:
-        slope = "(1 + number % 3)" if metric == "http_errors_total" else "(90 + 15 * (number % 7))"
-        value = f"({1000000 + (start-origin)//interval} + i) * {slope}"
-    rows = max(1, 1000000 // points)
-
-    def send(conns, pos):
-        width = min(rows, series - pos)
-        offset = "(number % 4) * 60" if metric == "rc_sparse" else "0"
-        query = f"""SELECT map('__name__','{metric}', 'job', toString(number % 100),
-                 'instance',toString(number),'panel',if(number < {panel},'yes','no'),
-                 'window',if(number < 10000,'yes','no'),'fleet',if(number < 100000,'yes','no'),
-                 'long_grid',if(number < 1000,'yes','no')) AS metric,
-                 arrayMap(i -> ({start} + {offset} + i * {interval}) * 1000, range({points})) AS timestamps,
-                 arrayMap(i -> {value}, range({points})) AS values
-                 FROM numbers({pos},{width}) SETTINGS output_format_json_quote_64bit_integers=0
-                 FORMAT JSONEachRow"""
-        payload = request(conns["sql"], "/", query.encode())
-        request(conns["vm"], "/api/v1/import", payload)
-        request(conns["sql"], "/?" + urlencode({"query": INSERT}), payload)
-        return width * points
-
-    def shard(worker):
-        with ExitStack() as stack:
-            conns = {}
-            for name in ("sql", "vm"):
-                conn = http.client.HTTPConnection("127.0.0.1", clients[name].port, timeout=210)
-                stack.callback(conn.close)
-                conns[name] = conn
-            total = 0
-            for pos in range(worker * rows, series, workers * rows):
-                total += send(conns, pos)
-                if worker == 0 and (pos // rows) % (workers * 25) == 0:
-                    print(f"{metric} loading shard at series {pos:,}/{series:,}", flush=True)
-            return total
-
-    # Each series belongs to a single writer. No query is timed during ingestion.
-    workers = min(6, (series+rows-1)//rows)
-    if workers == 1:
-        total = send(clients, 0)
-    else:
-        with ThreadPoolExecutor(workers) as pool:
-            total = sum(pool.map(shard, range(workers)))
-    request(clients["vm"], "/internal/force_flush")
-    return total
+    return clients["loader"].write(clients, metric, series, start, points, interval, panel, origin)
 
 
 def verify_count(clients, metric, start, end, expected):

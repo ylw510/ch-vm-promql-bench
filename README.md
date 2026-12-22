@@ -13,7 +13,47 @@ For a cache-on and cache-off comparison, see [Rollup cache comparison](#rollup-c
 5. Validates one untimed warmup and each timed response against a separate Prometheus reference outside the timer. Only strictly matching results participate in rankings.
 6. Resource curves: cAdvisor scrapes the two engine containers; Grafana shows CPU and memory at five-second intervals for **insert** vs **query**, plus peaks.
 
-The default write workload is **1,000,000,000 samples** across 500 series of 2,000,000 points at one-second spacing. Each request carries 50,000 points. The Docker ClickHouse profile sets `async_insert_max_data_size` to 10 MiB (10,485,760 bytes). Plan disk and RAM for the whole compressed request stream in addition to both servers. The smaller examples below override these defaults.
+The default write workload is **1,000,000,000 samples** across 500 series of 2,000,000 points at one-second spacing. Each request carries 50,000 points. The Docker ClickHouse profile sets `async_insert_max_data_size` to 10 MiB (10,485,760 bytes). Reserve disk space for the compressed request stream and both databases. Replay buffers are bounded. The smaller examples below override these defaults.
+
+## Shared generator and replay
+
+The function benchmark and RollupCache both use [scripts/replay](scripts/replay).
+See the [design](DATASET_DESIGN.md) and the [100-million-sample measurements](DATASET_BENCHMARK.md).
+Use Linux, Python 3.10+, Go 1.19+, a C compiler with cgo enabled, and the system math
+library. The Go encoder calls the same libm sine function as the existing Python
+reference once per grid in batches to preserve floating-point results. Run
+`go mod download` before working offline. Python dependencies for the function
+benchmark and legacy encoder are in `requirements.txt`.
+
+```bash
+# Prepare once and verify without contacting either database.
+python3 scripts/remote_write.py --prepare-dir data/replay/example \
+  --series 1000 --samples-per-series 1000 --series-per-request 100 \
+  --batch 100 --step-ms 15000 --profile mixed-v1 --generator-workers 8
+python3 scripts/remote_write.py --verify-dir data/replay/example
+
+# Send the prepared requests to each dedicated write endpoint.
+python3 scripts/remote_write.py --replay-dir data/replay/example --url http://127.0.0.1:9093/write
+python3 scripts/remote_write.py --replay-dir data/replay/example --url http://127.0.0.1:8428/api/v1/write
+```
+
+The default Go generator uses up to eight encoders, with a 512 MiB buffer budget.
+`--generator-workers` limits parallel generation. `--shard-mib` sets a target
+compressed file size (default 256 MiB). Large requests stay intact. Each file
+holds at most 32,768 requests. The last write publishes `manifest.json`.
+Single-file datasets keep the inline request index. Larger datasets use an
+index and checksum per shard. The same request stream has the same SHA-256
+across worker counts and shard sizes. Existing Python manifests remain readable.
+Use a new directory for each preparation. Select `--generator python` on the
+standalone script to compare against the legacy encoder.
+
+Replay verifies checksums and indexes before sending any data. Reads during
+replay are included in wall time. The payload queue uses at most 256 MiB by
+default. Per-request latency statistics and indexes require additional memory.
+For custom limits, build `go build -o build/replay ./scripts/replay` and inspect
+`build/replay -help`. The manifest distinguishes elapsed `prepare_seconds` from
+accumulated `encode_worker_seconds` and `compress_worker_seconds`. These stages
+overlap, so their sum is not the wall time.
 
 ## Rollup cache comparison
 
@@ -21,7 +61,7 @@ See the [RollupCache test catalogue in Chinese](rollup-cache/README.md) for all 
 warmup queries, time grids and expected cache behavior. The per-scale tables contain
 the full PromQL for each workload, including the 16-client variants of P5.
 
-Run the rollup suite on Linux with Python 3.10 or later. It starts private processes on
+Run the rollup suite with the [shared generator prerequisites](#shared-generator-and-replay). It starts private processes on
 loopback ports, creates a fresh `TimeSeries` table and VM store for each scale, and removes
 those stores on exit. Existing benchmark containers and databases stay in place. Use the
 P10 build of ClickHouse and the project's single-node VictoriaMetrics executable. Supply
@@ -44,6 +84,16 @@ Grafana plugin installer and a separate ClickHouse container to read snapshots. 
 viewer binds to loopback on `ROLLUP_GRAFANA_PORT` (default `13000`). Stop it with
 `docker compose -f docker-compose.rollup.yml down`. The normal Grafana stack also
 includes this dashboard under `/d/ch-vm-rollup`.
+
+RollupCache streams generated blocks to the private P10 `/write` and VM
+`/api/v1/write` handlers. Each writer reuses its buffer after both acknowledgements.
+This mode measures query performance. Use the separate replay runs above to
+measure write throughput. Set `--dataset-dir data/replay/rollup` to persist
+and reuse historical segments keyed by their exact generation plan, including
+timestamps. Live tails always stream. Each scale records `loads.jsonl` with
+the plan, byte digest, actual sample count and delivery mode.
+Pre-migration SQL runs must be resumed with the original revision to avoid
+mixing different loading procedures.
 
 The runner prints a run directory before loading the first scale. To continue after
 an interruption, use `./run.sh --rollup --resume <run-directory-name>` with the original
@@ -156,7 +206,7 @@ Set `CH_CLIENT`, `CH_WRITE_URL`, `VM_URL` and `VM_WRITE_URL` for custom ports. T
 ClickHouse query base URL defaults to the parent of the write endpoint. Override it with
 `--ch-url`. Choose a recent `--t0` for the recent-samples path. A cached dataset must match
 the requested dimensions, timestamps and checksum. Omit `--dataset-dir` to discard the
-request stream after a run. Each replay loads the compressed stream into RAM before timing.
+request stream after a run. Each replay reads the verified request stream through a bounded queue.
 
 | Workload | Series | Samples per series | Series per request | Samples per series per request |
 |---|---:|---:|---:|---:|
@@ -318,6 +368,7 @@ Each `./run.sh` writes `data/history/<timestamp>_<ch-version>.json` (ingest rate
 └── scripts/
     ├── ensure_runtime.sh          # binaries + compose
     ├── ch_version.py              # local-first ClickHouse version resolve
+    ├── replay/                     # Go generation, sharding, verification and replay
     ├── remote_write.py
     ├── phase_exporter.py          # bench_phase + bench_history_* for Grafana
     ├── grafana_annotate.py
