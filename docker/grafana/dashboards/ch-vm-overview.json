@@ -1,0 +1,1186 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Write amplification",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-write"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Query latency & correctness",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-query-latency"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "History \u00b7 A/B",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-history"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Rollup cache",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-rollup"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CPU & memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-resources"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CH memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-memory"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "VM memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/vm-memory"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CH async insert",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-async-insert"
+    }
+  ],
+  "liveNow": true,
+  "panels": [
+    {
+      "id": 1,
+      "title": "CH \u00b7 samples/s",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT samples_per_second FROM file('bench/ingest.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND engine='clickhouse'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "VM \u00b7 samples/s",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT samples_per_second FROM file('bench/ingest.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND engine='victoriametrics'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "CH \u00b7 write amplification",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT wa FROM file('bench/parts.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND target='all'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:\u00d7",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Validated + timed",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT timed FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring}",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "Failed",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT failed FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring}",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "CH \u00b7 read amplification",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT quantileExactInclusiveOrNull(0.5)(read_amp) FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND status = 'passed' AND ratio IS NOT NULL AND scenario='single'",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:\u00d7",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "Run configuration \u00b7 samples per request",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT ch_version AS CH, vm_version AS VM, reference_version AS Prometheus, profile, window_phase, mode, series, samples_per_series AS points_per_series,\n    step_ms, batch_series * batch_points AS batch, workers, rate_limit, iters, timeout_ms, adaptive, max_bytes FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring}",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "h": 4,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "title": "Write \u00b7 client ACK and tail visibility",
+      "description": "Throughput ends at the last HTTP ACK. The visibility probe is separate from durability.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT engine, samples, requests,\n        samples_per_second, seconds, p50_ms, p95_ms, p99_ms, tail_probe_seconds, failed, retries\n        FROM file('bench/ingest.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} ORDER BY engine",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "h": 5,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 1,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "title": "Query \u00b7 paired medians by scope",
+      "description": "Only paired, timed, validated cells enter ratios. A blank means no measurement. Full scans are grouped separately.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT scenario, count() AS cells,\n        countIf(status='passed') AS passed, countIf(status='failed') AS failed,\n        countIf(status='semantic_diff') AS semantic_diff, countIf(status='label_diff') AS label_diff,\n        countIf(status='precision_diff') AS precision_diff, countIf(status='invalid_input') AS invalid_input,\n        countIf(status IN ('unchecked','legacy')) AS unverified, countIf(status = 'passed' AND ratio IS NOT NULL) AS timed,\n        quantileExactInclusiveIfOrNull(0.5)(ch_ms, status = 'passed' AND ratio IS NOT NULL) AS CH_ms, quantileExactInclusiveIfOrNull(0.5)(vm_ms, status = 'passed' AND ratio IS NOT NULL) AS VM_ms,\n        quantileExactInclusiveOrNull(0.5)(ratio) AS `CH / VM`, countIf(ratio <= 1) AS CH_wins, countIf(ratio > 1) AS VM_wins\n        FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} GROUP BY scenario ORDER BY scenario",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "h": 6,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 1,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH / VM"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.8,
+                      "color": "blue"
+                    },
+                    {
+                      "value": 1.2,
+                      "color": "orange"
+                    },
+                    {
+                      "value": 2,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "title": "Resource cost \u00b7 server CPU seconds per million samples",
+      "description": "Source identifies phase counters or earlier process samples. cAdvisor reports the container working set. Short phases can have no scrapes.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT phase, engine, source,\n        cpu_seconds, cpu_per_million, avg_cores, rss_peak_bytes, cpu_peak, mem_peak AS working_set_peak_bytes,\n        observations FROM file('bench/resources.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} ORDER BY phase, engine",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "h": 7,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "title": "Provenance",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT started, dataset_id, timing, environment FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring}",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "h": 4,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "clickhouse",
+    "victoriametrics",
+    "cadvisor",
+    "bench"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT run FROM (SELECT run FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)\n        UNION ALL SELECT 'No recorded runs' AS run WHERE NOT EXISTS (SELECT 1 FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)))\n        ORDER BY run DESC",
+        "definition": "SELECT run FROM (SELECT run FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)\n        UNION ALL SELECT 'No recorded runs' AS run WHERE NOT EXISTS (SELECT 1 FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)))\n        ORDER BY run DESC",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "timezone": "browser",
+  "title": "CH vs VM \u00b7 Benchmark Overview",
+  "uid": "ch-vm-overview",
+  "version": 5
+}

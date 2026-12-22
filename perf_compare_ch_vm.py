@@ -1,31 +1,16 @@
 #!/usr/bin/env python3
-"""Compare ClickHouse prometheusQuery() vs VictoriaMetrics PromQL on the same dataset.
-
-Workflow:
-  - Default: reuse existing CH/VM data; only ensure VM is running, then run queries.
-  - --refresh-data: clear CH + VM storage, re-ingest, then run queries (~minutes for 100M samples).
-
-Default dataset (larger than the original 10M bench):
-  - 50 series: bench_metric{job="bench",instance="i-{0..49}"}
-  - 2,000,000 samples per series at 1s spacing -> 100M samples total
-  - T0 = 1704067200, last ts = T0 + 2M - 1
-
-Query modes (--query-mode):
-  - single: bench_metric{job="bench",instance="i-0"}  (1 series, full span)
-  - all:    bench_metric{job="bench"}                 (all series, heavier)
-
-Timing sources:
-  - CH: system.query_log.query_duration_ms (server-side; after count() + FLUSH LOGS).
-  - VM: /api/v1/query_range JSON field stats.executionTimeMsec — server-side promql.Exec
-    duration in integer milliseconds (excludes JSON serialization / network). Requests
-    always pass nocache=1 so VM's rollupResult cache does not report 0 on hits. If
-    executionTimeMsec is missing or 0, fall back to client wall-clock (perf_counter from
-    request start until the response body is fully read).
-"""
+"""Replay a shared dataset, then compare validated HTTP query_range responses."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import math
+import tempfile
+from scripts import parts, phase_cpu, remote_write, signals
+from scripts.reference import reference
+from scripts.promql_cases import SUITES, query_grid, select_cases
+from scripts.range_query import Endpoint, measure, wait_visible, full_scan
 import json
 import os
 import shutil
@@ -36,13 +21,16 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 PHASE_FILE = Path(os.environ.get("BENCH_PHASE_FILE", str(DATA_DIR / "bench-phases.json")))
 PHASE_URL = os.environ.get("BENCH_PHASE_URL", "http://127.0.0.1:9101")
+LAST_RUN_FILE = Path(
+    os.environ.get("BENCH_LAST_RUN", str(DATA_DIR / "history" / "last_run.json"))
+)
 
 TS_TABLE = "prometheus"
 CH_DB_TABLE = "default.prometheus"
@@ -56,50 +44,6 @@ def _env_path(name: str, default: Path) -> str:
 def _env_str(name: str, default: str) -> str:
     return os.environ.get(name, default)
 
-PROMQL_FN: dict[str, str] = {
-    "timeSeriesCountOverTimeToGrid": "count_over_time",
-    "timeSeriesSumOverTimeToGrid": "sum_over_time",
-    "timeSeriesAvgOverTimeToGrid": "avg_over_time",
-    "timeSeriesStddevOverTimeToGrid": "stddev_over_time",
-    "timeSeriesStdvarOverTimeToGrid": "stdvar_over_time",
-    "timeSeriesPresentOverTimeToGrid": "present_over_time",
-    "timeSeriesAbsentOverTimeToGrid": "absent_over_time",
-    "timeSeriesMinOverTimeToGrid": "min_over_time",
-    "timeSeriesMaxOverTimeToGrid": "max_over_time",
-    "timeSeriesFirstOverTimeToGrid": "first_over_time",
-    "timeSeriesLastOverTimeToGrid": "last_over_time",
-    "timeSeriesTsOfFirstOverTimeToGrid": "ts_of_first_over_time",
-    "timeSeriesTsOfLastOverTimeToGrid": "ts_of_last_over_time",
-    "timeSeriesTsOfMinOverTimeToGrid": "ts_of_min_over_time",
-    "timeSeriesTsOfMaxOverTimeToGrid": "ts_of_max_over_time",
-    "timeSeriesChangesToGrid": "changes",
-    "timeSeriesResetsToGrid": "resets",
-    "timeSeriesQuantileOverTimeToGrid": "quantile_over_time",
-    "timeSeriesMadOverTimeToGrid": "mad_over_time",
-    "timeSeriesPredictLinearToGrid": "predict_linear",
-}
-
-# PromQL `quantile_over_time(phi, v[d])` — fixed phi for CH/VM comparison.
-QUANTILE_PHI = 0.5
-# PromQL `predict_linear(v[d], t)` — horizon in seconds (equal to the window).
-PREDICT_LINEAR_HORIZON_IS_WINDOW = True
-
-# VictoriaMetrics names that differ from Prometheus / ClickHouse (app/vmselect/promql/rollup.go).
-# - ts_of_*: Prometheus / ClickHouse use ts_of_*; VM uses tfirst/tlast/tmin/tmax_over_time.
-# - changes: VM's default `changes` also counts the transition from the last sample *before*
-#   the lookbehind window; CH / Prometheus do not. Use `changes_prometheus` for apples-to-apples.
-# - resets: VM has no `resets_prometheus`; its `resets` likewise includes the pre-window
-#   boundary transition, so CH vs VM may differ by at most 1 per grid point.
-VM_PROMQL_FN: dict[str, str] = {
-    "timeSeriesTsOfFirstOverTimeToGrid": "tfirst_over_time",
-    "timeSeriesTsOfLastOverTimeToGrid": "tlast_over_time",
-    "timeSeriesTsOfMinOverTimeToGrid": "tmin_over_time",
-    "timeSeriesTsOfMaxOverTimeToGrid": "tmax_over_time",
-    "timeSeriesChangesToGrid": "changes_prometheus",
-}
-
-FUNCS = list(PROMQL_FN.keys())
-
 # Expanded step/window grid (more query cells than perf_compare.sh).
 DEFAULT_CONFIGS: list[tuple[int, int]] = [
     (60, 60),       # 1x
@@ -111,32 +55,8 @@ DEFAULT_CONFIGS: list[tuple[int, int]] = [
     (15, 7200),     # 480x
 ]
 
-TS_VALUE_FUNCS = {
-    "timeSeriesTsOfFirstOverTimeToGrid",
-    "timeSeriesTsOfLastOverTimeToGrid",
-    "timeSeriesTsOfMinOverTimeToGrid",
-    "timeSeriesTsOfMaxOverTimeToGrid",
-}
-
-INT_LIKE_FUNCS = {
-    "timeSeriesCountOverTimeToGrid",
-    "timeSeriesPresentOverTimeToGrid",
-    "timeSeriesAbsentOverTimeToGrid",
-    "timeSeriesChangesToGrid",
-    "timeSeriesResetsToGrid",
-}
-
 # Must match -search.maxPointsPerTimeseries in vm_start.sh (override via VM_MAX_POINTS).
 VM_MAX_POINTS_PER_SERIES = int(os.environ.get("VM_MAX_POINTS", "500000"))
-
-# In --query-mode all, only these aggregate sensibly when summed across series.
-ADDITIVE_FUNCS = {
-    "timeSeriesCountOverTimeToGrid",
-    "timeSeriesSumOverTimeToGrid",
-    "timeSeriesChangesToGrid",
-    "timeSeriesResetsToGrid",
-}
-
 
 @dataclass(frozen=True)
 class BenchContext:
@@ -148,6 +68,7 @@ class BenchContext:
     samples_per_series: int
     step_sec: int
     configs: list[tuple[int, int]]
+    eval_start: int | None = None
 
     @property
     def total_samples(self) -> int:
@@ -175,59 +96,10 @@ def make_context(args: argparse.Namespace) -> BenchContext:
     )
 
 
-def _range_promql(promql_fn: str, ch_fn: str, range_vec: str, window: int) -> str:
-    if ch_fn == "timeSeriesQuantileOverTimeToGrid":
-        return f'{promql_fn}({QUANTILE_PHI}, {range_vec})'
-    if ch_fn == "timeSeriesPredictLinearToGrid":
-        horizon = window if PREDICT_LINEAR_HORIZON_IS_WINDOW else 3600
-        return f'{promql_fn}({range_vec}, {horizon})'
-    return f'{promql_fn}({range_vec})'
-
-
-def build_inner_promql(ctx: BenchContext, ch_fn: str, window: int) -> str:
-    return _range_promql(PROMQL_FN[ch_fn], ch_fn, f'{ctx.selector}[{window}s]', window)
-
-
-def vm_promql_fn(ch_fn: str) -> str:
-    return VM_PROMQL_FN.get(ch_fn, PROMQL_FN[ch_fn])
-
-
-def build_vm_inner_promql(ctx: BenchContext, ch_fn: str, window: int) -> str:
-    return _range_promql(vm_promql_fn(ch_fn), ch_fn, f'{ctx.selector}[{window}s]', window)
-
-
 def grid_points(start: int, end: int, step: int) -> int:
     if step <= 0:
         raise ValueError(f"step must be positive, got {step}")
     return (end - start) // step + 1
-
-
-def effective_start(ctx: BenchContext, window: int) -> int:
-    """Pull the grid start `window` seconds BEFORE the data start (`ctx.start`).
-
-    Rationale: CH's bucketed sliding-window path has an intrinsic ramp-up of
-    `window/step` grids at the BEGINNING of the emitted output — at grid `i`, only
-    buckets `[max(0, i-k+1), i]` (with `k = window/step`) are summed into the running
-    aggregate. This is independent of where `start_timestamp` is placed; shifting it
-    forward only moves the truncated grids to a region where VM has full data, which
-    makes the mismatch larger, not smaller.
-
-    By placing the queried `start` at `ctx.start - window`, the CH ramp-up grids fall
-    into the pre-data region where every bucket is empty, so CH emits NULL there. VM
-    either omits those grids or emits NaN — neither is counted as a mismatch by
-    `compare_series` (they show up as `ch_only`). From grid `ctx.start` onwards, CH
-    has `k` full buckets, and CH/VM windows align exactly (`(t-window, t]`)."""
-    return ctx.start - window
-
-
-def effective_range_sec(ctx: BenchContext, window: int) -> int:
-    return ctx.end - effective_start(ctx, window)
-
-
-def build_ch_subquery_promql(ctx: BenchContext, ch_fn: str, step: int, window: int) -> str:
-    inner = build_inner_promql(ctx, ch_fn, window)
-    range_sec = effective_range_sec(ctx, window)
-    return f'{inner}[{range_sec}s:{step}s]'
 
 
 def vm_start(vm_start_script: str) -> None:
@@ -291,6 +163,8 @@ def clear_clickhouse(ch_client: str) -> None:
 
 
 def _phase_http(path: str, payload: dict) -> None:
+    if not PHASE_URL:
+        return
     body = json.dumps(payload).encode()
     req = urllib.request.Request(
         f"{PHASE_URL.rstrip('/')}{path}",
@@ -317,8 +191,14 @@ def _append_phase_event(event: dict) -> None:
     PHASE_FILE.write_text(json.dumps(events, indent=2))
 
 
+CPU_PATHS = {}
+
+
 def mark_phase(phase: str, engine: str, active: bool) -> None:
+    if active:
+        CPU_PATHS[engine] = phase_cpu.resolve(engine)
     event = {
+        "cpu_us": phase_cpu.counter(CPU_PATHS.get(engine)),
         "ts": time.time(),
         "phase": phase,
         "engine": engine,
@@ -344,398 +224,133 @@ def clear_vm(vm_data_path: str, vm_pid_file: str, vm_start_script: str) -> None:
     vm_start(vm_start_script)
 
 
-def ingest_engine(
-    remote_write_script: str,
-    url: str,
-    series: int,
-    samples_per_series: int,
-    step_sec: int,
-    t0: int,
-    workers: int,
-    batch: int,
-    engine: str,
-) -> None:
-    cmd = [
-        sys.executable,
-        remote_write_script,
-        "--url",
-        url,
-        "--series",
-        str(series),
-        "--samples-per-series",
-        str(samples_per_series),
-        "--step-ms",
-        str(step_sec * 1000),
-        "--t0-ms",
-        str(t0 * 1000),
-        "--workers",
-        str(workers),
-        "--batch",
-        str(batch),
-        "--engine",
-        engine,
-        "--progress-url",
-        PHASE_URL,
-    ]
-    print("ingest:", " ".join(cmd), flush=True)
-    subprocess.run(cmd, check=True)
+def prepare_dataset(args, ctx, dest):
+    gauges, counters = signals.layout(ctx.series, args.profile)
+    expected = dict(profile=args.profile, gauge_series=gauges, counter_series=counters, series=ctx.series, samples_per_series=ctx.samples_per_series,
+                    t0_ms=ctx.start * 1000, step_ms=ctx.step_sec * 1000,
+                    labels=args.labels_per_series, name="bench_metric",
+                    series_per_request=args.series_per_request,
+                    samples_per_series_per_request=args.ingest_batch, samples=ctx.total_samples)
+    manifest = dest / "manifest.json"
+    if not manifest.exists():
+        subprocess.run([sys.executable, args.remote_write_script, "--prepare-dir", dest, "--profile", args.profile,
+                        "--series", str(ctx.series), "--samples-per-series", str(ctx.samples_per_series),
+                        "--series-per-request", str(args.series_per_request), "--batch", str(args.ingest_batch),
+                        "--labels-per-series", str(args.labels_per_series), "--step-ms", str(ctx.step_sec * 1000),
+                        "--t0-ms", str(ctx.start * 1000)], check=True)
+    meta = json.loads(manifest.read_text())
+    meta.pop("requests")
+    for key, value in expected.items():
+        if meta.get(key) != value:
+            raise ValueError(f"dataset {key} does not match {value}")
+    with (dest / "payload.bin").open("rb") as f:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != meta["sha256"]:
+        raise ValueError("dataset checksum mismatch")
+    return meta
 
 
-def ingest_all(args: argparse.Namespace, ctx: BenchContext) -> None:
-    print(
-        f"dataset: {ctx.total_samples:,} samples = {ctx.series} series x "
-        f"{ctx.samples_per_series:,} @ {ctx.step_sec}s; "
-        f"START={ctx.start} END={ctx.end} RANGE_SEC={ctx.range_sec}",
-        flush=True,
-    )
-    mark_phase("insert", "clickhouse", True)
-    try:
-        ingest_engine(
-            args.remote_write_script,
-            args.ch_write_url,
-            ctx.series,
-            ctx.samples_per_series,
-            ctx.step_sec,
-            args.t0,
-            args.ingest_workers,
-            args.ingest_batch,
-            "clickhouse",
-        )
-    finally:
-        mark_phase("insert", "clickhouse", False)
-    mark_phase("insert", "victoriametrics", True)
-    try:
-        ingest_engine(
-            args.remote_write_script,
-            args.vm_write_url,
-            ctx.series,
-            ctx.samples_per_series,
-            ctx.step_sec,
-            args.t0,
-            args.ingest_workers,
-            args.ingest_batch,
-            "victoriametrics",
-        )
-    finally:
-        mark_phase("insert", "victoriametrics", False)
-
-
-def query_clickhouse(
-    ch_client: str,
-    ctx: BenchContext,
-    ch_fn: str,
-    step: int,
-    window: int,
-) -> tuple[list[int], list[float | None]]:
-    promql = build_ch_subquery_promql(ctx, ch_fn, step, window)
-    promql_esc = promql.replace("'", "\\'")
-    sql = f"""
-SELECT
-    arrayMap(t -> toUnixTimestamp(t.1), samples) AS ts,
-    arrayMap(t -> t.2, samples) AS vals
-FROM prometheusQuery('{TS_TABLE}', '{promql_esc}', {ctx.end})
-SETTINGS allow_experimental_time_series_table = 1,
-         allow_experimental_time_series_aggregate_functions = 1,
-         max_threads = 1
-FORMAT JSONEachRow
-"""
-    out = subprocess.check_output([ch_client, "--query", sql], text=True)
-    if not out.strip():
-        return [], []
-
-    # single series: one row; all series: merge rows (same grid, sum values for sanity check)
-    all_ts: list[int] = []
-    all_vals: list[float | None] = []
-    if ctx.selector.endswith('"}') and "instance=" not in ctx.selector:
-        ts_acc: dict[int, float] = {}
-        for line in out.splitlines():
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            for t, v in zip(row["ts"], row["vals"]):
-                if v is None:
-                    continue
-                ts_acc[int(t)] = ts_acc.get(int(t), 0.0) + float(v)
-        all_ts = sorted(ts_acc)
-        all_vals = [ts_acc[t] for t in all_ts]
-        return all_ts, all_vals
-
-    row = json.loads(out.splitlines()[0])
-    ts = [int(x) for x in row["ts"]]
-    vals: list[float | None] = []
-    for v in row["vals"]:
-        vals.append(None if v is None else float(v))
-    return ts, vals
-
-
-def _vm_http_error_detail(exc: urllib.error.HTTPError) -> str:
-    try:
-        body = exc.read().decode("utf-8", errors="replace")
-        payload = json.loads(body)
-        err = payload.get("error") or payload.get("message") or body
-    except Exception:
-        err = str(exc)
-    return f"HTTP Error {exc.code}: {err}"
-
-
-def _vm_query_range_url(vm_url: str, ctx: BenchContext, ch_fn: str, step: int, window: int) -> str:
-    """Build `/api/v1/query_range` URL.
-
-    Always pass `nocache=1`: without it, VM's rollupResult cache makes
-    `stats.executionTimeMsec` report 0 on cache hits, so bench times look like <1 ms.
-    """
-    inner = build_vm_inner_promql(ctx, ch_fn, window)
-    params = urllib.parse.urlencode(
-        {
-            "query": inner,
-            "start": str(effective_start(ctx, window)),
-            "end": str(ctx.end),
-            "step": f"{step}",
-            "nocache": "1",
-        }
-    )
-    return f"{vm_url.rstrip('/')}/api/v1/query_range?{params}"
-
-
-def query_vm(
-    vm_url: str, ctx: BenchContext, ch_fn: str, step: int, window: int
-) -> tuple[list[int], list[float | None]]:
-    url = _vm_query_range_url(vm_url, ctx, ch_fn, step, window)
-    try:
-        with urllib.request.urlopen(url, timeout=600) as resp:
-            body = json.load(resp)
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(_vm_http_error_detail(exc)) from exc
-
-    if body.get("status") != "success":
-        raise RuntimeError(f"VM query failed: {body}")
-
-    result = body["data"]["result"]
-    if not result:
-        return [], []
-
-    if len(result) == 1:
-        values = result[0].get("values") or []
-        ts = [int(p[0]) for p in values]
-        vals: list[float | None] = []
-        for p in values:
-            if p[1] is None or p[1] == "NaN":
-                vals.append(None)
-            else:
-                vals.append(float(p[1]))
-        return ts, vals
-
-    # Multi-series: aggregate per timestamp (sum non-null) for comparison with CH multi-row.
-    ts_acc: dict[int, float] = {}
-    for series in result:
-        for p in series.get("values") or []:
-            if p[1] is None or p[1] == "NaN":
-                continue
-            t = int(p[0])
-            ts_acc[t] = ts_acc.get(t, 0.0) + float(p[1])
-    all_ts = sorted(ts_acc)
-    return all_ts, [ts_acc[t] for t in all_ts]
-
-
-def compare_series(
-    ch_fn: str,
-    ch_ts: list[int],
-    ch_vals: list[float | None],
-    vm_ts: list[int],
-    vm_vals: list[float | None],
-    rel_tol: float,
-    abs_tol: float,
-) -> tuple[bool, str]:
-    ch_map = dict(zip(ch_ts, ch_vals))
-    vm_map = dict(zip(vm_ts, vm_vals))
-    common_ts = sorted(set(ch_ts) & set(vm_ts))
-    ch_only = len(set(ch_ts) - set(vm_ts))
-    vm_only = len(set(vm_ts) - set(ch_ts))
-
-    if not common_ts and not ch_ts and not vm_ts:
-        return True, "both empty"
-
-    mismatches = 0
-    max_diff = 0.0
-    first_msg = ""
-
-    is_ts_fn = ch_fn in TS_VALUE_FUNCS
-    int_like = ch_fn in INT_LIKE_FUNCS
-
-    for t in common_ts:
-        cv = ch_map[t]
-        vv = vm_map[t]
-
-        if cv is None and vv is None:
-            continue
-        if cv is None or vv is None:
-            mismatches += 1
-            if not first_msg:
-                first_msg = f"null mismatch ts={t} ch={cv} vm={vv}"
-            continue
-
-        if int_like:
-            ok = int(round(cv)) == int(round(vv))
-            diff = abs(cv - vv)
-        elif is_ts_fn:
-            ok = abs(cv - vv) <= max(abs_tol, 1.0)
-            diff = abs(cv - vv)
-        else:
-            diff = abs(cv - vv)
-            denom = max(abs(cv), abs(vv), 1e-9)
-            ok = diff <= abs_tol or diff / denom <= rel_tol
-
-        if not ok:
-            mismatches += 1
-            max_diff = max(max_diff, diff)
-            if not first_msg:
-                first_msg = f"value mismatch ts={t} ch={cv} vm={vv} diff={diff}"
-
-    ok = mismatches == 0
-    summary = (
-        f"common={len(common_ts)} mismatches={mismatches} max_diff={max_diff:.6g}"
-        f" ch_only={ch_only} vm_only={vm_only}"
-    )
-    if first_msg:
-        summary += f" first=({first_msg})"
-    return ok, summary
-
-
-def _ch_count_sql(ctx: BenchContext, ch_fn: str, step: int, window: int) -> str:
-    promql = build_ch_subquery_promql(ctx, ch_fn, step, window)
-    promql_esc = promql.replace("'", "\\'")
-    return f"""
-SELECT count()
-FROM prometheusQuery('{TS_TABLE}', '{promql_esc}', {ctx.end})
-SETTINGS allow_experimental_time_series_table = 1,
-         allow_experimental_time_series_aggregate_functions = 1,
-         max_threads = 1
-"""
-
-
-def _ch_query_log_row(ch_client: str, query_id: str) -> tuple[int | None, int | None]:
-    sql = f"""
-SELECT toUInt64(query_duration_ms), read_rows
-FROM system.query_log
-WHERE query_id = '{query_id}' AND type = 'QueryFinish'
-ORDER BY event_time_microseconds DESC
-LIMIT 1
-FORMAT TSVRaw
-"""
-    try:
-        out = subprocess.check_output([ch_client, "--query", sql], text=True, stderr=subprocess.DEVNULL)
-    except subprocess.CalledProcessError:
-        return None, None
-    parts = out.strip().split()
-    if len(parts) < 2:
-        return None, None
-    return int(parts[0]), int(parts[1])
-
-
-def bench_clickhouse(
-    ch_client: str,
-    ctx: BenchContext,
-    ch_fn: str,
-    step: int,
-    window: int,
-    iters: int,
-) -> tuple[int, int]:
-    best_ms = 999999
-    best_rows = 0
-    sql = _ch_count_sql(ctx, ch_fn, step, window)
-    for it in range(1, iters + 1):
-        qid = f"bench_ch_{ch_fn}_{step}_{window}_{it}_{time.time_ns()}"
-        subprocess.run(
-            [ch_client, "--query_id", qid, "--query", sql],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        subprocess.run(
-            [ch_client, "--query", "SYSTEM FLUSH LOGS"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        elapsed, rows = _ch_query_log_row(ch_client, qid)
-        if elapsed is None:
-            continue
-        if elapsed < best_ms:
-            best_ms = elapsed
-            best_rows = rows or 0
-    return best_ms, best_rows
-
-
-def _vm_execution_time_msec(body: bytes, wall_ms: float) -> float:
-    """Pick VM query duration from a `/api/v1/query_range` response body.
-
-    Primary source — response JSON `stats.executionTimeMsec` (server-side promql.Exec).
-    Fallback — `wall_ms` when executionTimeMsec is missing or 0.
-    """
-    payload = json.loads(body)
-    if payload.get("status") != "success":
-        raise RuntimeError(str(payload.get("error", payload)))
-    stats = payload.get("stats")
-    if isinstance(stats, dict):
-        etm = stats.get("executionTimeMsec")
-        if etm is not None and float(etm) > 0:
-            return float(etm)
-    return wall_ms
-
-
-def bench_vm(
-    vm_url: str, ctx: BenchContext, ch_fn: str, step: int, window: int, iters: int
-) -> float:
-    """Best-of-`iters` VM latency; uses nocache=1 and executionTimeMsec (wall fallback)."""
-    url = _vm_query_range_url(vm_url, ctx, ch_fn, step, window)
-
-    best_ms = 999999.0
-    last_err = ""
-    for _ in range(iters):
+def ingest_all(args, ctx, dest, binary):
+    stats = {}
+    scope, settings = parts.start(args.ch_client)
+    for engine, url in (("clickhouse", args.ch_write_url), ("victoriametrics", args.vm_write_url)):
+        mark_phase("insert", engine, True)
         try:
-            t0 = time.perf_counter()
-            with urllib.request.urlopen(url, timeout=600) as resp:
-                body = resp.read()
-            wall_ms = (time.perf_counter() - t0) * 1000.0
-        except urllib.error.HTTPError as exc:
-            last_err = _vm_http_error_detail(exc)
-            continue
-        except Exception as exc:
-            last_err = str(exc)
-            continue
-        try:
-            ms = _vm_execution_time_msec(body, wall_ms)
-        except Exception as exc:
-            last_err = str(exc)
-            continue
-        if ms < best_ms:
-            best_ms = ms
-    if best_ms >= 999999 and last_err:
-        raise RuntimeError(last_err)
-    return best_ms
+            stats[engine] = remote_write.replay(dest, url, args.ingest_workers, args.rate_limit,
+                                                engine, PHASE_URL, binary)
+        finally:
+            mark_phase("insert", engine, False)
+        vm = engine == "victoriametrics"
+        stats[engine]["tail_probe_seconds"] = wait_visible(
+            args.vm_url if vm else args.ch_url, vm, ctx, args.series_per_request, args.ingest_workers, profile=args.profile)
+        if engine == "clickhouse":
+            metrics = parts.finish(args.ch_client, scope, settings, stats[engine])
+            stats[engine]["parts"] = metrics
+            print("Part metrics", json.dumps(metrics), flush=True)
+    return stats
 
 
-def _format_ms(ms: float) -> str:
-    if ms >= 999999:
-        return "n/a"
-    if ms < 1.0:
-        return f"{ms:.2f}"
-    return str(int(round(ms)))
+def case_context(ctx, profile, case):
+    gauges, counters = signals.layout(ctx.series, profile)
+    counter = case.name in signals.COUNTER_CASES
+    if counter and not counters:
+        return ctx, "invalid_counter"
+    if not counter and not gauges:
+        raise ValueError(f"{case.name} needs gauge series")
+    metric = signals.COUNTER if counter else signals.GAUGE
+    return replace(ctx, selector=ctx.selector.replace(signals.GAUGE, metric, 1),
+                   series=counters if counter else gauges), "counter" if counter else "gauge"
 
 
-def _bench_speedup(ch_ms: float, vm_ms: float) -> tuple[str, str]:
-    if ch_ms >= 999999 or vm_ms >= 999999:
-        return "n/a", "n/a"
-    ch_f = float(ch_ms)
-    vm_f = max(float(vm_ms), 1e-6)
-    if ch_f <= vm_f:
-        return (f"{vm_f / max(ch_f, 1e-6):.2f}x", "CH")
-    return (f"{ch_f / vm_f:.2f}x", "VM")
+def window_context(ctx, case, step, window, phase):
+    """Limit evaluation timestamps while keeping the original input origin and step."""
+    if not window or phase == "both":
+        return ctx
+    first = max(ctx.start, case.start(ctx, step, window))
+    boundary = ctx.start + window
+    if phase == "complete":
+        first = max(first, ctx.start + ((window + step - 1) // step) * step)
+    end = min(ctx.end, boundary - 1) if phase == "partial" else ctx.end
+    if first > end:
+        return None
+    return replace(ctx, eval_start=first, end=end)
 
 
-def validate_vm_grid_limits(ctx: BenchContext) -> list[str]:
+def run_benchmark(args, ctx, cases, ref):
+    endpoints = [Endpoint(args.ch_url), Endpoint(args.vm_url, vm=True)]
+    cells = []
+    _phase_http("/reset-query", {})
+    try:
+        for case, step, window in query_grid(ctx.configs, cases):
+            selected, kind = case_context(ctx, args.profile, case)
+            selected = window_context(selected, case, step, window, args.window_phase)
+            if selected is None:
+                continue
+            exprs = case.expressions(selected.selector, window)
+            cell = dict(func=case.name, family=case.family, ch_fn=case.ch_fn, step=step, window=window,
+                        ch_promql=exprs[0], vm_promql=exprs[1],
+                        input_kind=kind, input_series=selected.series if args.query_mode == "all" else 1,
+                        **measure(endpoints, exprs, selected, case.name, step, window, args,
+                                  ref=ref, invalid_input=kind == "invalid_counter"))
+            cells.append(cell)
+            print(case.name, step, window, cell["status"], cell["ch_ms"], cell["vm_ms"],
+                  cell.get("error", ""), flush=True)
+            if cell["winner"]:
+                for engine, key, expr in zip(("clickhouse", "victoriametrics"), ("ch_ms", "vm_ms"), exprs):
+                    _phase_http("/query", dict(engine=engine, func=case.name, step=str(step), window=str(window),
+                                              seconds=cell[key] / 1000, query=expr))
+        if args.full_scan:
+            for fn in ("count_over_time", "sum_over_time"):
+                cell = full_scan(endpoints, ctx, args, fn)
+                cells.append(cell)
+                print(cell, flush=True)
+                if cell["winner"]:
+                    for engine, key in (("clickhouse", "ch_ms"), ("victoriametrics", "vm_ms")):
+                        _phase_http("/query", dict(engine=engine, func=cell["func"], step=cell["step"],
+                                                   window=cell["window"], seconds=cell[key] / 1000))
+    finally:
+        for endpoint in endpoints:
+            endpoint.conn.close()
+    if args.server_stats:
+        parts.query_diagnostics(args.ch_client, endpoints[0].id_prefix, cells)
+    return cells
+
+
+def validate_vm_grid_limits(ctx: BenchContext, cases, phase="both") -> list[str]:
     """Return human-readable errors when query_range would exceed VM max points."""
     errors: list[str] = []
-    for step, window in ctx.configs:
-        pts = grid_points(effective_start(ctx, window), ctx.end, step)
+    grids = set()
+    for case, step, window in query_grid(ctx.configs, cases):
+        selected = window_context(ctx, case, step, window, phase)
+        if selected is not None:
+            start = getattr(selected, "eval_start", None)
+            grids.add((case.start(ctx, step, window) if start is None else start, selected.end, step, window))
+    if not grids:
+        return ["no evaluations in the requested window phase"]
+    for start, end, step, window in sorted(grids):
+        pts = grid_points(start, end, step)
         if pts > VM_MAX_POINTS_PER_SERIES:
             errors.append(
                 f"step={step} window={window}: {pts:,} grid points > VM limit "
@@ -745,145 +360,55 @@ def validate_vm_grid_limits(ctx: BenchContext) -> list[str]:
     return errors
 
 
-def run_correctness(args: argparse.Namespace, ctx: BenchContext, funcs: list[str]) -> int:
-    min_step = min(s for s, _ in ctx.configs) if ctx.configs else 60
-    pts_at_min_step = grid_points(ctx.start, ctx.end, min_step) if ctx.configs else 0
-    print(
-        f"SELECTOR={ctx.selector}  series={ctx.series}  samples/series={ctx.samples_per_series:,}"
-    )
-    print(
-        f"START={ctx.start}  END={ctx.end}  RANGE_SEC={ctx.range_sec}  "
-        f"(~{pts_at_min_step:,} grid pts @ step={min_step}; "
-        f"VM maxPoints={VM_MAX_POINTS_PER_SERIES:,})"
-    )
-    print(f"{'function':<38} {'step':>5} {'window':>7} {'ratio':>6}  {'status':<6}  details")
-    print("-" * 100)
-
-    failed = 0
-    cells = len(ctx.configs) * len(funcs)
-    done = 0
-    for step, window in ctx.configs:
-        ratio = window // step
-        for ch_fn in funcs:
-            done += 1
-            promql = build_ch_subquery_promql(ctx, ch_fn, step, window)
-            if ctx.selector.endswith('"}') and "instance=" not in ctx.selector:
-                if ch_fn not in ADDITIVE_FUNCS:
-                    print(
-                        f"{ch_fn:<38} {step:>5} {window:>7} {ratio:>5}x  "
-                        f"{'SKIP':<6}  multi-series correctness: use --query-mode single"
-                    )
-                    done += 1
-                    continue
-            try:
-                ch_ts, ch_vals = query_clickhouse(args.ch_client, ctx, ch_fn, step, window)
-                vm_ts, vm_vals = query_vm(args.vm_url, ctx, ch_fn, step, window)
-                ok, detail = compare_series(
-                    ch_fn, ch_ts, ch_vals, vm_ts, vm_vals, args.rel_tol, args.abs_tol
-                )
-                status = "PASS" if ok else "FAIL"
-                if not ok:
-                    failed += 1
-            except NotImplementedError as e:
-                status = "SKIP"
-                detail = str(e)
-            except Exception as e:
-                status = "FAIL"
-                detail = str(e)
-                failed += 1
-            print(f"{ch_fn:<38} {step:>5} {window:>7} {ratio:>5}x  {status:<6}  {detail}")
-            if status == "FAIL" and "mismatch" in detail:
-                print(f"  promql: {promql}")
-            if done % 10 == 0:
-                print(f"  ... correctness {done}/{cells}", flush=True)
-
-    print("-" * 100)
-    if failed:
-        print(f"CORRECTNESS FAILED: {failed} cell(s)")
-    else:
-        print(
-            "CORRECTNESS ALL PASSED (ch_only ≈ window/step = CH NULL grids in the pre-data "
-            "region used to absorb the sliding-window ramp-up — not a mismatch; "
-            "VM ts_of_* → tfirst/tlast/tmin/tmax_over_time; changes → changes_prometheus)"
+def clickhouse_version(ch_client: str) -> str:
+    try:
+        out = subprocess.check_output(
+            [ch_client, "--query", "SELECT version()"],
+            text=True,
+            timeout=15,
+            stderr=subprocess.DEVNULL,
         )
-    return failed
+        line = out.strip().splitlines()[0].strip()
+        if line:
+            return line
+    except (subprocess.CalledProcessError, OSError, IndexError, subprocess.TimeoutExpired):
+        pass
+    pinned = ROOT / "third_party" / "clickhouse.version"
+    if pinned.is_file():
+        return pinned.read_text().strip() or "unknown"
+    return "unknown"
 
 
-def run_benchmark(args: argparse.Namespace, ctx: BenchContext, funcs: list[str]) -> None:
-    cells = len(funcs) * len(ctx.configs)
-    print()
-    print("=== Performance: ClickHouse prometheusQuery vs VictoriaMetrics query_range ===")
-    print(
-        f"best-of-{args.iters}  CH: count()+query_log  "
-        f"VM: stats.executionTimeMsec (promql.Exec only, no JSON transfer)  "
-        f"cells={cells}  total_samples={ctx.total_samples:,}"
-    )
-    print(
-        f"{'function':<38} {'step':>5} {'window':>7} {'ratio':>6} "
-        f"{'ch_ms':>8} {'vm_ms':>8} {'ch_rows':>12} {'speedup':>8} {'winner':>6}"
-    )
-    print("-" * 110)
-
-    _phase_http("/reset-query", {})
-    done = 0
-    for step, window in ctx.configs:
-        ratio = window // step
-        for ch_fn in funcs:
-            ch_ms, ch_rows = bench_clickhouse(
-                args.ch_client, ctx, ch_fn, step, window, args.iters
-            )
-            try:
-                vm_ms = bench_vm(args.vm_url, ctx, ch_fn, step, window, args.iters)
-                vs, winner = _bench_speedup(ch_ms, vm_ms)
-                vm_ms_s = _format_ms(vm_ms)
-            except Exception as e:
-                vm_ms_s = "n/a"
-                vs, winner = "n/a", "n/a"
-                print(
-                    f"{ch_fn:<38} {step:>5} {window:>7} {ratio:>5}x "
-                    f"{_format_ms(float(ch_ms)):>8} {vm_ms_s:>8} {ch_rows:>12} {vs:>8} {winner:>6}  {e}"
-                )
-                done += 1
-                if done % 5 == 0:
-                    print(f"  ... benchmark {done}/{cells}", flush=True)
+def vm_version(vm_url: str) -> str:
+    try:
+        req = urllib.request.Request(
+            vm_url.rstrip("/") + "/metrics",
+            headers={"User-Agent": "perf-compare"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            text = resp.read().decode("utf-8", "replace")
+        for line in text.splitlines():
+            if not line.startswith("vm_app_version{"):
                 continue
-            done += 1
-            fn = PROMQL_FN.get(ch_fn, ch_fn)
-            _phase_http(
-                "/query",
-                {
-                    "engine": "clickhouse",
-                    "func": fn,
-                    "step": str(step),
-                    "window": str(window),
-                    "seconds": float(ch_ms) / 1000.0,
-                },
-            )
-            if isinstance(vm_ms, (int, float)):
-                _phase_http(
-                    "/query",
-                    {
-                        "engine": "victoriametrics",
-                        "func": fn,
-                        "step": str(step),
-                        "window": str(window),
-                        "seconds": float(vm_ms) / 1000.0,
-                    },
-                )
-            print(
-                f"{ch_fn:<38} {step:>5} {window:>7} {ratio:>5}x "
-                f"{_format_ms(float(ch_ms)):>8} {vm_ms_s:>8} {ch_rows:>12} {vs:>8} {winner:>6}"
-            )
-            if done % 5 == 0:
-                print(f"  ... benchmark {done}/{cells}", flush=True)
+            if 'short_version="' in line:
+                return line.split('short_version="', 1)[1].split('"', 1)[0]
+            if "tags-v" in line:
+                rest = line.split("tags-", 1)[1]
+                return rest.split('"', 1)[0]
+    except (urllib.error.URLError, TimeoutError, OSError):
+        pass
+    return os.environ.get("VM_VERSION", "unknown")
 
-    print("-" * 110)
-    print("speedup: how many times faster the winner is. winner = CH or VM.")
+
+def write_last_run(record: dict) -> None:
+    LAST_RUN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    LAST_RUN_FILE.write_text(json.dumps(record, indent=2) + "\n")
+    print(f"wrote last run: {LAST_RUN_FILE}", flush=True)
 
 
 def main() -> int:
     p = argparse.ArgumentParser(
-        description="Compare ClickHouse prometheusQuery vs VictoriaMetrics PromQL.",
+        description="Compare validated ClickHouse and VictoriaMetrics HTTP range queries.",
     )
     p.add_argument(
         "--ch-client",
@@ -926,7 +451,7 @@ def main() -> int:
         help="Prometheus remote_write ingest script (env: REMOTE_WRITE_SCRIPT)",
     )
     p.add_argument("--t0", type=int, default=T0_DEFAULT, help="first sample unix timestamp (seconds)")
-    p.add_argument("--series", type=int, default=50, help="number of bench series to write")
+    p.add_argument("--series", type=int, default=500, help="number of bench series to write")
     p.add_argument(
         "--samples-per-series",
         type=int,
@@ -938,10 +463,15 @@ def main() -> int:
         "--query-mode",
         choices=("single", "all"),
         default="single",
-        help="single=i-0 only; all=bench_metric{job=bench} (all written series)",
+        help="single=i-0 only, all=all series of the selected metric",
     )
     p.add_argument("--ingest-workers", type=int, default=8)
-    p.add_argument("--ingest-batch", type=int, default=50_000)
+    p.add_argument("--ingest-batch", "--samples-per-series-per-request", type=int, default=50_000)
+    p.add_argument("--series-per-request", type=int, default=1)
+    p.add_argument("--labels-per-series", type=int, default=3)
+    p.add_argument("--rate-limit", type=int, default=0, help="target samples/s, 0 for unlimited")
+    p.add_argument("--dataset-dir", type=Path, help="create or reuse prepared replay data")
+    p.add_argument("--ch-url", default=os.environ.get("CH_URL"), help="Prometheus query base URL")
     p.add_argument(
         "--refresh-data",
         action="store_true",
@@ -958,57 +488,129 @@ def main() -> int:
         action="store_true",
         help="with --refresh-data: skip remote_write to CH and VM",
     )
+    p.add_argument("--profile", choices=(signals.PROFILE, "gauge", "counter"), default=signals.PROFILE,
+                   help="mixed-v1 splits the total series between gauges and counters")
+    p.add_argument("--reference", default="auto", help="auto creates an isolated Prometheus, or supply a preloaded URL or off")
+    p.add_argument("--window-phase", choices=("both", "partial", "complete"), default="both",
+                   help="time just the requested lookbehind phase, omitting grids without evaluations")
+    p.add_argument("--tan-input-tol", type=float, default=2e-10, help="absolute input uncertainty near tan poles")
     p.add_argument("--rel-tol", type=float, default=1e-6)
     p.add_argument("--abs-tol", type=float, default=1e-4)
-    p.add_argument("--only", default="", help="comma-separated CH function names to run")
-    p.add_argument("--no-correctness", action="store_true")
+    selection = p.add_mutually_exclusive_group()
+    selection.add_argument("--suite", choices=SUITES, default="all", help="PromQL workload family (default: all)")
+    selection.add_argument("--only", help="comma-separated PromQL case names or original ClickHouse function names")
+    p.add_argument("--list-functions", action="store_true", help="list selected expressions without starting services")
+    p.add_argument(
+        "--correctness",
+        action="store_true",
+        help="validate full results (default), also with --no-bench",
+    )
+    p.add_argument(
+        "--no-correctness",
+        action="store_true",
+        help="skip validation and exclude cells from ranking",
+    )
     p.add_argument("--no-bench", action="store_true")
     p.add_argument("--bench-only", action="store_true")
+    p.add_argument("--server-stats", action=argparse.BooleanOptionalAction, default=True, help="attach engine diagnostics without changing rankings")
+    p.add_argument("--full-scan", action="store_true", help="also query the entire dataset for count and sum")
     p.add_argument("--iters", type=int, default=3)
     args = p.parse_args()
 
-    if args.bench_only:
-        args.no_correctness = True
+    args.correctness_only = args.no_bench and args.correctness
+    args.correctness = not (args.bench_only or args.no_correctness)
+    if args.correctness_only and not args.correctness:
+        p.error("conflicting validation options")
 
     ctx = make_context(args)
-    funcs = FUNCS
-    if args.only:
-        funcs = [x.strip() for x in args.only.split(",") if x.strip()]
+    try:
+        cases = select_cases(args.suite, args.only)
+        for case in cases:
+            case_context(ctx, args.profile, case)
+    except ValueError as exc:
+        p.error(str(exc))
+    if args.list_functions:
+        print("family\tcase\tClickHouse\tVictoriaMetrics")
+        for case in cases:
+            print(case.family, case.name, *case.expressions(case_context(ctx, args.profile, case)[0].selector, 300), sep="\t")
+        return 0
 
+    if not args.ch_url:
+        args.ch_url = args.ch_write_url.rsplit("/", 1)[0]
+    if min(args.series, args.samples_per_series, args.step_sec, args.ingest_workers,
+           args.ingest_batch, args.series_per_request, args.iters) < 1 or args.rate_limit < 0 or args.labels_per_series < 3:
+        p.error("invalid dimensions, rate or labels")
+    if not all(math.isfinite(v) and v >= 0 for v in (args.rel_tol, args.abs_tol, args.tan_input_tol)):
+        p.error("invalid numeric tolerance")
+    errors = validate_vm_grid_limits(ctx, cases, args.window_phase)
+    if errors and (not args.no_bench or args.correctness_only):
+        p.error("; ".join(errors))
+    started = time.time()
+    ingest_stats = {}
+    dataset = None
     if args.refresh_data:
-        if not args.skip_clear:
-            clear_clickhouse(args.ch_client)
-            # Docker: VM_RESET_SCRIPT stops the container, wipes the volume, starts it.
-            # Host: stop / wipe / start via pid file + vm_start.sh.
-            clear_vm(args.vm_data_path, args.vm_pid_file, args.vm_start_script)
-        elif not args.skip_start:
-            vm_start(args.vm_start_script)
-        if not args.skip_ingest:
-            ingest_all(args, ctx)
+        LAST_RUN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=LAST_RUN_FILE.parent) as tmp:
+            dest = (args.dataset_dir or Path(tmp)).resolve()
+            if not args.skip_ingest:
+                dest.mkdir(parents=True, exist_ok=True)
+                remote_write.build_replay(Path(tmp))
+                dataset = prepare_dataset(args, ctx, dest)
+            if not args.skip_clear:
+                clear_clickhouse(args.ch_client)
+                clear_vm(args.vm_data_path, args.vm_pid_file, args.vm_start_script)
+            elif not args.skip_start:
+                vm_start(args.vm_start_script)
+            if not args.skip_ingest:
+                ingest_stats = ingest_all(args, ctx, dest, Path(tmp) / "replay")
     elif not args.skip_start:
         vm_start(args.vm_start_script)
 
-    grid_errors = validate_vm_grid_limits(ctx)
-    if grid_errors:
-        print("VM grid limit check FAILED:", flush=True)
-        for err in grid_errors:
-            print(f"  - {err}", flush=True)
-        return 1
+    query_cells = []
+    reference_version = None
+    if not args.no_bench or args.correctness_only:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        with reference(ctx, args, cases) as ref:
+            reference_version = ref.version if ref else None
+            for engine in ("clickhouse", "victoriametrics"):
+                mark_phase("query", engine, True)
+            try:
+                query_cells = run_benchmark(args, ctx, cases, ref)
+            finally:
+                for engine in ("clickhouse", "victoriametrics"):
+                    mark_phase("query", engine, False)
+    failed = sum(c["status"] == "failed" for c in query_cells)
+    write_last_run(
+        {
+            "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
+            "started_unix": started,
+            "dataset": dataset,
+            "step_ms": ctx.step_sec * 1000,
+            "t0_ms": ctx.start * 1000,
+            "environment": os.environ.get("BENCH_ENVIRONMENT", ""),
+            "timing": "HTTP query_range wall time median (ms)",
+            "validated": bool(query_cells) and all(c["status"] == "passed" for c in query_cells),
+            "profile": args.profile,
+            "reference_version": reference_version,
+            "window_phase": args.window_phase,
+            "tolerances": dict(relative=args.rel_tol, absolute=args.abs_tol, tan_input=args.tan_input_tol),
+            "workers": args.ingest_workers,
+            "rate_limit": args.rate_limit,
+            "ch_version": clickhouse_version(args.ch_client),
+            "vm_version": vm_version(args.vm_url),
+            "series": ctx.series,
+            "samples_per_series": ctx.samples_per_series,
+            "total_samples": ctx.total_samples,
+            "query_mode": args.query_mode,
+            "query_cases": [case.name for case in cases],
+            "iters": args.iters,
+            "correctness_failed": failed,
+            "ingest": ingest_stats,
+            "queries": query_cells,
+        }
+    )
 
-    failed = 0
-    if not args.no_correctness or not args.no_bench:
-        mark_phase("query", "clickhouse", True)
-        mark_phase("query", "victoriametrics", True)
-        try:
-            if not args.no_correctness:
-                failed = run_correctness(args, ctx, funcs)
-            if not args.no_bench:
-                run_benchmark(args, ctx, funcs)
-        finally:
-            mark_phase("query", "clickhouse", False)
-            mark_phase("query", "victoriametrics", False)
-
-    return 1 if failed else 0
+    return 1 if failed or any(c["status"] == "invalid_input" for c in query_cells) else 0
 
 
 if __name__ == "__main__":

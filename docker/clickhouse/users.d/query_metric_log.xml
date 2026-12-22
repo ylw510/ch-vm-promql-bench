@@ -1,0 +1,8 @@
+<clickhouse>
+    <profiles>
+        <default>
+            <!-- Sample per-query memory at least this often; also write a row when the query ends if it lasted longer. -->
+            <query_metric_log_interval>100</query_metric_log_interval>
+        </default>
+    </profiles>
+</clickhouse>

@@ -1,0 +1,23 @@
+<clickhouse>
+    <profiles>
+        <bench_grafana>
+            <readonly>2</readonly>
+            <max_threads>2</max_threads>
+            <max_execution_time>15</max_execution_time>
+            <max_memory_usage>536870912</max_memory_usage>
+            <log_queries>0</log_queries>
+        </bench_grafana>
+    </profiles>
+    <users>
+        <bench_grafana>
+            <password></password>
+            <networks><ip>::/0</ip></networks>
+            <profile>bench_grafana</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT SELECT ON system.metric_log</query>
+                <query>GRANT FILE, CREATE TEMPORARY TABLE ON *.*</query>
+            </grants>
+        </bench_grafana>
+    </users>
+</clickhouse>

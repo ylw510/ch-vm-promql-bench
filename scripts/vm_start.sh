@@ -43,6 +43,7 @@ nohup "${VM_BIN}" \
   -httpListenAddr="${VM_ADDR}" \
   -retentionPeriod=100y \
   -search.maxPointsPerTimeseries="${VM_MAX_POINTS}" \
+  -search.disableCache \
   >>"${VM_LOG}" 2>&1 &
 echo $! > "${VM_PID}"
 

@@ -1,0 +1,136 @@
+﻿规模,用例,并发数,计时查询每个选择器的输入序列数,采样间隔秒,预热 PromQL,预热区间 / 步长,计时 PromQL,计时区间 / 步长,每种配置每轮计时请求数,刷新间隔秒
+C,C1,1,10000,15,,,"rate(http_requests_total{window=""yes""}[5m])","[T-6h, T] / 60s",1,
+C,C2,1,100000,15,,,sum by (job) (rate(http_requests_total[5m])),"[T-40m, T-10m] / 60s",1,
+C,C3,1,128,15,,,"quantile_over_time(0.95, cpu_usage[1h])","[T-6h, T] / 60s",1,
+C,C4,1,128,15,,,avg_over_time(cpu_usage[5m]),"[T-6h, T] / 60s",1,
+C,H1,1,100000,15,sum(rate(http_requests_total[5m])),"[T-6h, T] / 60s",sum(rate(http_requests_total[5m])),"[T-6h, T] / 60s",1,
+C,H2,1,100000,15,sum by (job) (rate(http_requests_total[5m])),"[T-6h, T] / 60s",sum by (job) (rate(http_requests_total[5m])),"[T-6h, T] / 60s",1,
+C,H3,1,10000,15,"rate(http_requests_total{window=""yes""}[5m])","[T-6h, T] / 60s","rate(http_requests_total{window=""yes""}[5m])","[T-6h, T] / 60s",1,
+C,H4,1,1000,15,"rate(http_requests_total{long_grid=""yes""}[5m])","[T-24h, T] / 15s","rate(http_requests_total{long_grid=""yes""}[5m])","[T-24h, T] / 15s",1,
+C,H5,1,10000,240,count_over_time(rc_sparse[1m]),"[T-6h, T] / 60s",count_over_time(rc_sparse[1m]),"[T-6h, T] / 60s",1,
+C,S1.rate,1,128,15,"rate(http_requests_total{panel=""yes""}[5m])","[T-13h, T-7h] / 60s","rate(http_requests_total{panel=""yes""}[5m])","[T-12h59m, T-6h59m] / 60s → [T-10h52m, T-4h52m] / 60s (+60s × 127)",128,
+C,S1.group,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-12h59m, T-6h59m] / 60s → [T-10h52m, T-4h52m] / 60s (+60s × 127)",128,
+C,S1.avg,1,128,15,avg_over_time(cpu_usage[5m]),"[T-13h, T-7h] / 60s",avg_over_time(cpu_usage[5m]),"[T-12h59m, T-6h59m] / 60s → [T-10h52m, T-4h52m] / 60s (+60s × 127)",128,
+C,S2.rate,1,128,15,"rate(http_requests_total{panel=""yes""}[5m])","[T-13h, T-7h] / 60s","rate(http_requests_total{panel=""yes""}[5m])","[T-12h55m, T-6h55m] / 60s",1,
+C,S2.group,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-12h55m, T-6h55m] / 60s",1,
+C,S2.avg,1,128,15,avg_over_time(cpu_usage[5m]),"[T-13h, T-7h] / 60s",avg_over_time(cpu_usage[5m]),"[T-12h55m, T-6h55m] / 60s",1,
+C,S3.rate,1,128,15,"rate(http_requests_total{panel=""yes""}[5m])","[T-13h, T-7h] / 60s","rate(http_requests_total{panel=""yes""}[5m])","[T-12h30m, T-6h30m] / 60s",1,
+C,S3.group,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-12h30m, T-6h30m] / 60s",1,
+C,S3.avg,1,128,15,avg_over_time(cpu_usage[5m]),"[T-13h, T-7h] / 60s",avg_over_time(cpu_usage[5m]),"[T-12h30m, T-6h30m] / 60s",1,
+C,S4.rate,1,128,15,"rate(http_requests_total{panel=""yes""}[5m])","[T-13h, T-7h] / 60s","rate(http_requests_total{panel=""yes""}[5m])","[T-10h, T-4h] / 60s",1,
+C,S4.group,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-10h, T-4h] / 60s",1,
+C,S4.avg,1,128,15,avg_over_time(cpu_usage[5m]),"[T-13h, T-7h] / 60s",avg_over_time(cpu_usage[5m]),"[T-10h, T-4h] / 60s",1,
+C,S5.rate,1,128,15,"rate(http_requests_total{panel=""yes""}[5m])","[T-13h, T-7h] / 60s","rate(http_requests_total{panel=""yes""}[5m])","[T-13h5m, T-7h5m] / 60s",1,
+C,S5.group,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h5m, T-7h5m] / 60s",1,
+C,S5.avg,1,128,15,avg_over_time(cpu_usage[5m]),"[T-13h, T-7h] / 60s",avg_over_time(cpu_usage[5m]),"[T-13h5m, T-7h5m] / 60s",1,
+C,S6.rate,1,128,15,"rate(http_requests_total{panel=""yes""}[5m])","[T-13h, T-7h] / 60s","rate(http_requests_total{panel=""yes""}[5m])","[T-16h, T-10h] / 60s",1,
+C,S6.group,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-16h, T-10h] / 60s",1,
+C,S6.avg,1,128,15,avg_over_time(cpu_usage[5m]),"[T-13h, T-7h] / 60s",avg_over_time(cpu_usage[5m]),"[T-16h, T-10h] / 60s",1,
+C,S7.rate,1,128,15,"rate(http_requests_total{panel=""yes""}[5m])","[T-13h, T-7h] / 60s","rate(http_requests_total{panel=""yes""}[5m])","[T-6h59m, T-59m] / 60s",1,
+C,S7.group,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-6h59m, T-59m] / 60s",1,
+C,S7.avg,1,128,15,avg_over_time(cpu_usage[5m]),"[T-13h, T-7h] / 60s",avg_over_time(cpu_usage[5m]),"[T-6h59m, T-59m] / 60s",1,
+C,Z1,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-15h, T-9h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-12h30m, T-11h30m] / 60s",1,
+C,Z2,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-15h, T-9h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h30m, T-10h30m] / 60s",1,
+C,Z3,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-15h, T-9h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-16h, T-8h] / 60s",1,
+C,Z4,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-15h, T-9h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-24h, T] / 60s",1,
+C,Z5,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-15h, T-9h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-24h, T] / 300s",1,
+C,Z6,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-15h, T-13h] / 60s
+[T-11h, T-9h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-15h, T-9h] / 60s",1,
+C,K1,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 30s",1,
+C,K2,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 300s",1,
+C,K3,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[15m]))","[T-13h, T-7h] / 60s",1,
+C,K4,1,100,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes"",job=""0""}[5m]))","[T-13h, T-7h] / 60s",1,
+C,K5,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (increase(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s",1,
+C,K6,1,128,15,"sum by (job) (rate(http_requests_total{panel=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (instance) (rate(http_requests_total{panel=""yes""}[5m]))","[T-13h, T-7h] / 60s",1,
+C,K7,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-13h, T-7h] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-12h59m45s, T-6h59m45s] / 60s",1,
+C,E1,1,128,15,"rate(http_errors_total{panel=""yes""}[5m])","[T-6h, T] / 60s","rate(http_errors_total{panel=""yes""}[5m]) / rate(http_requests_total{panel=""yes""}[5m])","[T-6h, T] / 60s",1,
+C,E2,1,128,15,"rate(http_errors_total{panel=""yes""}[5m])
+rate(http_requests_total{panel=""yes""}[5m])","[T-6h, T] / 60s","rate(http_errors_total{panel=""yes""}[5m]) / rate(http_requests_total{panel=""yes""}[5m])","[T-6h, T] / 60s",1,
+C,E3,1,128,15,"rate(http_errors_total{panel=""yes""}[5m]) / rate(http_requests_total{panel=""yes""}[5m])","[T-6h, T] / 60s","100 * (rate(http_errors_total{panel=""yes""}[5m]) / rate(http_requests_total{panel=""yes""}[5m]))","[T-6h, T] / 60s",1,
+C,E4,1,128,15,"rate(http_errors_total{panel=""yes""}[5m]) / rate(http_requests_total{panel=""yes""}[5m])","[T-6h, T] / 60s","rate(http_errors_total{panel=""yes""}[5m]) + rate(http_requests_total{panel=""yes""}[5m])","[T-6h, T] / 60s",1,
+C,E5,1,128,15,"rate(http_errors_total{panel=""yes""}[5m])","[T-6h, T] / 60s","100 * rate(http_errors_total{panel=""yes""}[5m])","[T-6h, T] / 60s",1,
+C,E6,1,128,15,"sum by (job) (rate(http_errors_total{panel=""yes""}[5m]))
+sum by (job) (rate(http_requests_total{panel=""yes""}[5m]))","[T-6h, T] / 60s","sum by (job) (rate(http_errors_total{panel=""yes""}[5m])) / sum by (job) (rate(http_requests_total{panel=""yes""}[5m]))","[T-6h, T] / 60s",1,
+C,E7,1,128,15,"rate(http_errors_total{panel=""yes""}[5m])
+rate(http_requests_total{panel=""yes""}[5m])","[T-6h1m, T-1m] / 60s","rate(http_errors_total{panel=""yes""}[5m]) / rate(http_requests_total{panel=""yes""}[5m])","[T-6h, T] / 60s",1,
+C,R1,1,128,15,sum by (job) (rate(live_requests_rc50_0_total[5m])),"[T-5m15s, T-15s] / 15s",sum by (job) (rate(live_requests_rc50_0_total[5m])),"[T-5m, T] / 15s",1,15
+C,R2,1,128,15,sum by (job) (rate(live_requests_rc51_0_total[5m])),"[T-10m15s, T-15s] / 15s",sum by (job) (rate(live_requests_rc51_0_total[5m])),"[T-10m, T] / 15s",1,15
+C,R3,1,128,15,sum by (job) (rate(live_requests_rc52_0_total[5m])),"[T-30m15s, T-15s] / 15s",sum by (job) (rate(live_requests_rc52_0_total[5m])),"[T-30m, T] / 15s",1,15
+C,R4,1,128,15,sum by (job) (rate(live_requests_rc53_0_total[5m])),"[T-1h15s, T-15s] / 15s",sum by (job) (rate(live_requests_rc53_0_total[5m])),"[T-1h, T] / 15s",1,15
+C,R5,1,128,15,sum by (job) (rate(live_requests_rc54_0_total[5m])),"[T-6h1m, T-1m] / 60s",sum by (job) (rate(live_requests_rc54_0_total[5m])),"[T-6h, T] / 60s",1,60
+C,R6,1,128,15,sum by (job) (rate(live_requests_rc55_0_total[5m])),"[T-24h1m, T-1m] / 60s",sum by (job) (rate(live_requests_rc55_0_total[5m])),"[T-24h, T] / 60s",1,60
+C,R7,1,128,15,sum by (job) (rate(live_requests_rc56_0_total[5m])),"[T-168h5m, T-5m] / 300s",sum by (job) (rate(live_requests_rc56_0_total[5m])),"[T-168h, T] / 300s",1,300
+C,P1,1,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",1,
+C,P1,4,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",4,
+C,P1,8,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",8,
+C,P1,16,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",16,
+C,P2,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",1,
+C,P2,4,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",4,
+C,P2,8,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",8,
+C,P2,16,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",16,
+C,P3,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-41m, T-11m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",1,
+C,P3,4,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-41m, T-11m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",4,
+C,P3,8,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-41m, T-11m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",8,
+C,P3,16,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-41m, T-11m] / 60s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 60s",16,
+C,P4,1,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 15s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-39m45s, T-9m45s] / 15s",1,
+C,P4,4,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 15s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-39m45s, T-9m45s] / 15s
+[T-39m30s, T-9m30s] / 15s
+[T-39m15s, T-9m15s] / 15s
+[T-39m, T-9m] / 15s",4,
+C,P4,8,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 15s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-39m45s, T-9m45s] / 15s
+[T-39m30s, T-9m30s] / 15s
+[T-39m15s, T-9m15s] / 15s
+[T-39m, T-9m] / 15s
+[T-38m45s, T-8m45s] / 15s
+[T-38m30s, T-8m30s] / 15s
+[T-38m15s, T-8m15s] / 15s
+[T-38m, T-8m] / 15s",8,
+C,P4,16,10000,15,"sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-40m, T-10m] / 15s","sum by (job) (rate(http_requests_total{window=""yes""}[5m]))","[T-39m45s, T-9m45s] / 15s
+[T-39m30s, T-9m30s] / 15s
+[T-39m15s, T-9m15s] / 15s
+[T-39m, T-9m] / 15s
+[T-38m45s, T-8m45s] / 15s
+[T-38m30s, T-8m30s] / 15s
+[T-38m15s, T-8m15s] / 15s
+[T-38m, T-8m] / 15s
+[T-37m45s, T-7m45s] / 15s
+[T-37m30s, T-7m30s] / 15s
+[T-37m15s, T-7m15s] / 15s
+[T-37m, T-7m] / 15s
+[T-36m45s, T-6m45s] / 15s
+[T-36m30s, T-6m30s] / 15s
+[T-36m15s, T-6m15s] / 15s
+[T-36m, T-6m] / 15s",16,
+C,P5,1,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[300s]))","[T-40m, T-10m] / 60s",1,
+C,P5,4,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[300s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[315s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[330s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[345s]))","[T-40m, T-10m] / 60s",4,
+C,P5,8,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[300s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[315s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[330s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[345s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[360s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[375s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[390s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[405s]))","[T-40m, T-10m] / 60s",8,
+C,P5,16,10000,15,,,"sum by (job) (rate(http_requests_total{window=""yes""}[300s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[315s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[330s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[345s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[360s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[375s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[390s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[405s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[420s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[435s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[450s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[465s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[480s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[495s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[510s]))
+sum by (job) (rate(http_requests_total{window=""yes""}[525s]))","[T-40m, T-10m] / 60s",16,
+C,P6,1,128,15,sum by (job) (rate(live_requests_rc77_0_total[5m])),"[T-1h1m, T-1m] / 60s",sum by (job) (rate(live_requests_rc77_0_total[5m])),"[T-1h, T] / 60s",1,60
+C,P6,4,128,15,sum by (job) (rate(live_requests_rc78_0_total[5m])),"[T-1h1m, T-1m] / 60s",sum by (job) (rate(live_requests_rc78_0_total[5m])),"[T-1h, T] / 60s",4,60
+C,P6,8,128,15,sum by (job) (rate(live_requests_rc79_0_total[5m])),"[T-1h1m, T-1m] / 60s",sum by (job) (rate(live_requests_rc79_0_total[5m])),"[T-1h, T] / 60s",8,60
+C,P6,16,128,15,sum by (job) (rate(live_requests_rc80_0_total[5m])),"[T-1h1m, T-1m] / 60s",sum by (job) (rate(live_requests_rc80_0_total[5m])),"[T-1h, T] / 60s",16,60

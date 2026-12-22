@@ -1,0 +1,1622 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Benchmark Overview",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-overview"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Write amplification",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-write"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "History \u00b7 A/B",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-history"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Rollup cache",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-rollup"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CPU & memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-vm-resources"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CH memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-memory"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "VM memory",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/vm-memory"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "CH async insert",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/ch-async-insert"
+    }
+  ],
+  "liveNow": true,
+  "panels": [
+    {
+      "id": 1,
+      "title": "PASS",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(status='passed') FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring})",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "SEMANTIC_DIFF",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(status='semantic_diff') FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring})",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "LABEL_DIFF",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(status='label_diff') FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring})",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "PRECISION_DIFF",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(status='precision_diff') FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring})",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "yellow"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "INVALID_INPUT",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(status='invalid_input') FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring})",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "UNEXPLAINED",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT countIf(status='failed') FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring})",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "h": 4,
+        "w": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "Prometheus reference \u00b7 independent checks",
+      "description": "Each cell counts one response grid. Rechecked cells were verified separately and never ranked. Reviewed indicates a later audit of archived results. Off means no Prometheus comparison.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT reference_version AS Prometheus,\n        verification, input_kind AS input, ch_ref AS CH, vm_ref AS VM, count() AS cells, sumOrNull(points) AS points_checked,\n        sumOrNull(ch_bad) AS CH_value_diffs, sumOrNull(vm_bad) AS VM_value_diffs\n        FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) GROUP BY reference_version, verification, input_kind, ch_ref, vm_ref ORDER BY verification, input, CH, VM",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "h": 8,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "title": "Differences \u00b7 unranked HTTP timings",
+      "description": "Label differences retain the numeric check. Semantic differences require a matching reference and an independently verified VM formula. Failed includes execution errors.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT status, func, step, window, input_kind AS input,\n        ch_ref AS CH_ref, vm_ref AS VM_ref, value_bad AS diffs, points, ch_ms, vm_ms, error\n        FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) AND status NOT IN ('passed','unchecked','legacy')\n        ORDER BY status!='failed', status, func, step, window",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "h": 9,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "title": "Window coverage \u00b7 partial vs complete",
+      "description": "Partial windows start before the first source sample. Counts cover pairwise numeric differences on the original grid, excluding pre-data warmup.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT func, step, window, status,\n        early_points, early_bad, full_points, full_bad,\n        round(100 * early_bad / nullIf(early_points,0),3) AS early_diff_pct,\n        round(100 * full_bad / nullIf(full_points,0),3) AS full_diff_pct\n        FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) AND window>0 AND scenario!='full_scan' AND points IS NOT NULL\n        ORDER BY full_bad DESC, early_bad DESC, func, step, window",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "h": 8,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "title": "Function families \u00b7 validated HTTP timings",
+      "description": "Only paired, timed, validated cells enter ratios. A blank means no measurement. Full scans are grouped separately.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT family, count() AS cells,\n        countIf(status = 'passed' AND ratio IS NOT NULL) AS timed, countIf(status='failed') AS failed,\n        quantileExactInclusiveIfOrNull(0.5)(ch_ms, status = 'passed' AND ratio IS NOT NULL) AS CH_ms, quantileExactInclusiveIfOrNull(0.5)(vm_ms, status = 'passed' AND ratio IS NOT NULL) AS VM_ms,\n        quantileExactInclusiveOrNull(0.5)(ratio) AS `CH / VM` FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) GROUP BY family ORDER BY family",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "h": 8,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 1,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH / VM"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.8,
+                      "color": "blue"
+                    },
+                    {
+                      "value": 1.2,
+                      "color": "orange"
+                    },
+                    {
+                      "value": 2,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "title": "Correctness \u00b7 selected cells",
+      "description": "Only paired, timed, validated cells enter ratios. A blank means no measurement. Full scans are grouped separately.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT scenario, status, reason, count() AS cells,\n        countIf(ratio IS NOT NULL) AS timed FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) GROUP BY scenario, status, reason\n        ORDER BY scenario, status, reason",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "h": 6,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "title": "Latency by grid \u00b7 validated HTTP wall time (ms)",
+      "description": "Top 20 CH / VM ratios. Select a function to see its individual steps and windows.",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT\n        concat(func, ' \u00b7 ', toString(toUInt64(step)), 's',\n            if(window=0, ' instant', concat(' / ', toString(toUInt64(window)), 's'))) AS grid,\n        ch_ms AS CH, vm_ms AS VM FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) AND status = 'passed' AND ratio IS NOT NULL\n        ORDER BY ratio DESC, grid LIMIT 20",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "grid",
+        "showValue": "auto",
+        "barWidth": 0.9,
+        "groupWidth": 0.78,
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "h": 10,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "title": "HTTP latency \u00b7 CH / VM above 1 means CH took longer",
+      "description": "Only paired, timed, validated cells enter ratios. A blank means no measurement. Full scans are grouped separately.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT family, scenario, func, step, window,\n        status, ch_ms, vm_ms, ratio AS `CH / VM`, verification, ch_promql, vm_promql FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring})\n        ORDER BY scenario, ratio DESC NULLS LAST, func, step, window",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "h": 11,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CH / VM"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.8,
+                      "color": "blue"
+                    },
+                    {
+                      "value": 1.2,
+                      "color": "orange"
+                    },
+                    {
+                      "value": 2,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "title": "CH \u00b7 rows read per logical sample",
+      "description": "Median query_log.read_rows divided by samples in the selected series or dataset. This includes metadata reads. It is not a count of physical disk reads.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT scenario, func, step, window,\n        logical_samples, read_rows, read_amp, read_bytes, selected_marks, selected_parts, log_count, expected_logs\n        FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) AND log_count > 0 ORDER BY read_amp DESC, func, step, window",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "h": 10,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "title": "Server diagnostics \u00b7 medians across iterations",
+      "description": "Server timers have different definitions. Only HTTP wall time determines the winner.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "rawSql": "SELECT scenario, func, step, window,\n        query_duration_ms AS CH_server_ms, vm_execution_ms AS VM_server_ms, cpu_us, memory_usage,\n        compressed_bytes, os_read_bytes, file_opens FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring}) AND (${status:sqlstring} = 'All' OR status = ${status:sqlstring}) AND log_count > 0\n        ORDER BY cpu_us DESC, func, step, window",
+          "format": 1,
+          "queryType": "table",
+          "editorType": "sql",
+          "rawQuery": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 74,
+        "h": 9,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto",
+            "minWidth": 85
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(run|A|B)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 264
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(func|engine|scenario|status|reason|target)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(ch_promql|vm_promql|error|environment|dataset_id|timing)$"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(_bytes|^memory_usage|^max_bytes)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "_pct$|^Change %$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "clickhouse",
+    "victoriametrics",
+    "cadvisor",
+    "bench"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT run FROM (SELECT run FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)\n        UNION ALL SELECT 'No recorded runs' AS run WHERE NOT EXISTS (SELECT 1 FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)))\n        ORDER BY run DESC",
+        "definition": "SELECT run FROM (SELECT run FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)\n        UNION ALL SELECT 'No recorded runs' AS run WHERE NOT EXISTS (SELECT 1 FROM file('bench/runs.jsonl', JSONCompactEachRowWithNamesAndTypes)))\n        ORDER BY run DESC",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "family",
+        "label": "Family",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT family FROM (SELECT 'All' AS family\n            UNION ALL SELECT family FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring}) ORDER BY family!='All', family",
+        "definition": "SELECT DISTINCT family FROM (SELECT 'All' AS family\n            UNION ALL SELECT family FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring}) ORDER BY family!='All', family",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "func",
+        "label": "Func",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT func FROM (SELECT 'All' AS func\n            UNION ALL SELECT func FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring})) ORDER BY func!='All', func",
+        "definition": "SELECT DISTINCT func FROM (SELECT 'All' AS func\n            UNION ALL SELECT func FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring})) ORDER BY func!='All', func",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "status",
+        "label": "Status",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT status FROM (SELECT 'All' AS status\n            UNION ALL SELECT status FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring})) ORDER BY status!='All', status",
+        "definition": "SELECT DISTINCT status FROM (SELECT 'All' AS status\n            UNION ALL SELECT status FROM file('bench/cells.jsonl', JSONCompactEachRowWithNamesAndTypes) WHERE run = ${run:sqlstring} AND (${family:sqlstring} = 'All' OR family = ${family:sqlstring}) AND (${func:sqlstring} = 'All' OR func = ${func:sqlstring})) ORDER BY status!='All', status",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "timezone": "browser",
+  "title": "CH vs VM \u00b7 Query latency & correctness",
+  "uid": "ch-vm-query-latency",
+  "version": 5
+}

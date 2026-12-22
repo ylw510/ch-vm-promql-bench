@@ -12,3 +12,5 @@ venv/
 *.log
 *.out
 .DS_Store
+docker/grafana/plugins/
+build/

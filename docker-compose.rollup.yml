@@ -1,0 +1,33 @@
+# Standalone viewer. The measured databases always run as isolated host processes.
+name: ch-vm-rollup-viewer
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.10.4.207
+    user: "101:101"
+    volumes:
+      - ./data/dashboard:/var/lib/clickhouse/user_files/bench:ro
+      - ./docker/clickhouse/users.d/grafana.xml:/etc/clickhouse-server/users.d/grafana.xml:ro
+    healthcheck:
+      test: ["CMD", "clickhouse", "client", "--query", "SELECT 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/ch-vm-rollup.json
+    volumes:
+      - ./docker/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./docker/grafana/provisioning/datasources/clickhouse.yml:/etc/grafana/provisioning/datasources/clickhouse.yml:ro
+      - ./data/rollup/viewer:/etc/grafana/dashboards:ro
+      - ./docker/grafana/plugins:/var/lib/grafana/plugins:ro
+    ports:
+      - "127.0.0.1:${ROLLUP_GRAFANA_PORT:-13000}:3000"
+    depends_on:
+      clickhouse:
+        condition: service_healthy

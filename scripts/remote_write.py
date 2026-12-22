@@ -2,8 +2,7 @@
 """Generate synthetic samples and POST them via Prometheus remote_write.
 
 Used by perf_compare_ch_vm.py to ingest identical data into ClickHouse and
-VictoriaMetrics. Defaults below are for a small smoke test; the comparator
-overrides series / samples / workers for the full 100M-sample bench.
+VictoriaMetrics. Defaults match the one-billion-sample comparator workload.
 
 Wire format is hand-encoded (no .proto generation):
     WriteRequest { repeated TimeSeries timeseries = 1; }
@@ -15,16 +14,23 @@ Wire format is hand-encoded (no .proto generation):
 from __future__ import annotations
 
 import argparse
-import concurrent.futures as cf
+import hashlib
+import subprocess
+import tempfile
+import shutil
+from pathlib import Path
 import json
-import math
 import os
 import struct
-import sys
 import time
 
-import requests
+import urllib.request
 from cramjam import snappy as _snappy
+
+if __package__:
+    from . import signals
+else:
+    import signals
 
 
 def snappy_compress(data: bytes) -> bytes:
@@ -59,154 +65,124 @@ def encode_label(name: str, value: str) -> bytes:
     return len_delim(1, nb) + len_delim(2, vb)
 
 
-def encode_sample(value: float, ts_ms: int) -> bytes:
-    # field 1, wire type 1 (fixed64) -> tag 0x09
-    body = bytes([0x09]) + struct.pack("<d", value)
-    # field 2, wire type 0 (varint) -> tag 0x10
-    body += bytes([0x10]) + varint(ts_ms)
-    return body
-
-
-def encode_timeseries(labels: list[tuple[str, str]], samples: list[tuple[float, int]]) -> bytes:
-    parts = []
-    for name, value in labels:
-        parts.append(len_delim(1, encode_label(name, value)))
-    for v, t in samples:
-        parts.append(len_delim(2, encode_sample(v, t)))
-    return b"".join(parts)
-
-
-def encode_write_request(timeseries_msgs: list[bytes]) -> bytes:
-    return b"".join(len_delim(1, ts) for ts in timeseries_msgs)
-
-
-def report_ingest(progress_url: str, engine: str, samples: int, reset: bool = False) -> None:
+def report_ingest(
+    progress_url: str,
+    engine: str,
+    *,
+    samples: int = 0,
+    total: int | None = None,
+    reset: bool = False,
+) -> None:
     if not progress_url or not engine:
         return
-    payload = json.dumps(
-        {"engine": engine, "samples": samples, "reset": reset}
-    ).encode()
+    payload: dict[str, object] = {"engine": engine, "reset": reset}
+    if total is not None:
+        payload["total"] = int(total)
+    else:
+        payload["samples"] = int(samples)
     try:
-        requests.post(
-            f"{progress_url.rstrip('/')}/ingest",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            timeout=2,
-        )
-    except requests.RequestException:
+        req = urllib.request.Request(f"{progress_url.rstrip('/')}/ingest",
+                                     data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=0.5):
+            pass
+    except OSError:
         pass
 
 
-def post_request(url: str, body: bytes, retries: int = 3) -> tuple[int, str]:
-    compressed = snappy_compress(body)
-    headers = {
-        "Content-Encoding": "snappy",
-        "Content-Type": "application/x-protobuf",
-        "X-Prometheus-Remote-Write-Version": "0.1.0",
-        "User-Agent": "ch-bench/1.0",
-    }
-    last = None
-    for attempt in range(retries):
-        try:
-            r = requests.post(url, data=compressed, headers=headers, timeout=120)
-            if 200 <= r.status_code < 300:
-                return r.status_code, r.text
-            last = (r.status_code, r.text[:200])
-        except requests.RequestException as e:
-            last = (-1, str(e))
-        time.sleep(0.5 * (attempt + 1))
-    return last  # type: ignore[return-value]
+def prepare(directory, series, points, rows, batch, t0_ms, step_ms, name, labels=3, profile="gauge"):
+    """Write time-major batches. A group never spans multiple replay workers."""
+    if min(series, points, rows, batch, step_ms) < 1 or labels < 3:
+        raise ValueError("positive dimensions and at least three labels are required")
+    gauges, counters = signals.layout(series, profile)
+    directory.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    requests_index = []
+    started = time.monotonic()
+    with (directory / "payload.bin").open("xb") as out:
+        for first in range(0, points, batch):
+            limit = min(first + batch, points)
+            grid = []
+            for k in range(first, limit):
+                stamp = b"\x10" + varint(t0_ms + k * step_ms)
+                prefix = b"\x12" + varint(9 + len(stamp)) + b"\x09"
+                grid.append((prefix, signals.sample(k, False), signals.sample(k, True), stamp))
+            for base in range(0, series, rows):
+                messages = []
+                for i in range(base, min(base + rows, series)):
+                    counter = i >= gauges
+                    index = i - gauges if counter else i
+                    tags = signals.labels(signals.COUNTER if counter else name, index, labels)
+                    header = b"".join(len_delim(1, encode_label(k, v)) for k, v in sorted(tags.items()))
+                    values = b"".join(prefix + struct.pack("<d", count * (index + 1) if counter else wave + index) + stamp
+                                      for prefix, wave, count, stamp in grid)
+                    messages.append(len_delim(1, header + values))
+                payload = snappy_compress(b"".join(messages))
+                requests_index.append(dict(offset=out.tell(), size=len(payload),
+                                           group=base // rows, samples=len(messages) * len(grid)))
+                out.write(payload)
+                digest.update(payload)
+        size = out.tell()
+    meta = dict(profile=profile, gauge_series=gauges, counter_series=counters, series=series, samples_per_series=points, series_per_request=rows,
+                samples_per_series_per_request=batch, t0_ms=t0_ms, step_ms=step_ms,
+                labels=labels, name=name, samples=series * points, sha256=digest.hexdigest(),
+                payload_bytes=size, prepare_seconds=time.monotonic() - started)
+    (directory / "manifest.json").write_text(json.dumps(dict(meta, requests=requests_index)))
+    print("Prepared", meta, flush=True)
+    return meta
 
 
-def gen_batch(series_idx: int, start_idx: int, batch_size: int, t0_ms: int, step_ms: int, name: str) -> bytes:
-    labels = [
-        ("__name__", name),
-        ("job", "bench"),
-        ("instance", f"i-{series_idx}"),
-    ]
-    samples = []
-    base_ts_ms = t0_ms + start_idx * step_ms
-    for k in range(batch_size):
-        ts = base_ts_ms + k * step_ms
-        # deterministic, reasonably varied values to exercise min/max/avg branches
-        v = math.sin((start_idx + k) * 0.0007) * 100.0 + series_idx + (start_idx + k) % 53
-        samples.append((v, ts))
-    ts_msg = encode_timeseries(labels, samples)
-    return encode_write_request([ts_msg])
+def build_replay(directory):
+    go = shutil.which("go") or "/usr/local/go/bin/go"
+    subprocess.run([go, "build", "-o", directory / "replay", Path(__file__).with_name("replay.go")],
+                   check=True)
 
 
-def main() -> int:
+def replay(directory, url, workers, rate, engine, progress_url, binary=None):
+    report_ingest(progress_url, engine, reset=True, total=0)
+    cmd = [binary or directory / "replay", "-dir", directory, "-url", url,
+           "-workers", str(workers), "-rate", str(rate)]
+    result = None
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
+        for line in proc.stdout:
+            item = json.loads(line)
+            if isinstance(item, int):
+                report_ingest(progress_url, engine, total=item)
+            else:
+                result = item
+        if proc.wait() or result is None:
+            raise RuntimeError(f"{engine} replay failed, see stderr for accepted and failed counts")
+    report_ingest(progress_url, engine, total=result["samples"])
+    print(engine, result, flush=True)
+    return result
+
+
+def main():
     p = argparse.ArgumentParser()
     p.add_argument("--url", default="http://127.0.0.1:9093/write")
-    p.add_argument("--series", type=int, default=10)
-    p.add_argument("--samples-per-series", type=int, default=1_000_000)
-    p.add_argument("--batch", type=int, default=50_000)
+    p.add_argument("--series", type=int, default=500)
+    p.add_argument("--samples-per-series", type=int, default=2_000_000)
+    p.add_argument("--batch", "--samples-per-series-per-request", type=int, default=50_000)
+    p.add_argument("--series-per-request", type=int, default=1)
+    p.add_argument("--labels-per-series", type=int, default=3)
     p.add_argument("--step-ms", type=int, default=1000)
-    p.add_argument("--t0-ms", type=int, default=1_704_067_200_000)  # 2024-01-01 UTC
+    p.add_argument("--t0-ms", type=int, default=1_704_067_200_000)
+    p.add_argument("--profile", choices=("gauge", "counter", signals.PROFILE), default=signals.PROFILE)
     p.add_argument("--name", default="bench_metric")
     p.add_argument("--workers", type=int, default=8)
-    p.add_argument("--engine", default="", help="clickhouse|victoriametrics for ingest metrics")
-    p.add_argument(
-        "--progress-url",
-        default=os.environ.get("BENCH_PHASE_URL", ""),
-        help="phase-exporter base URL (env: BENCH_PHASE_URL)",
-    )
-    args = p.parse_args()
-    report_ingest(args.progress_url, args.engine, 0, reset=True)
-
-    total = args.series * args.samples_per_series
-    print(
-        f"target: {total:,} samples = {args.series} series x {args.samples_per_series:,}",
-        flush=True,
-    )
-
-    tasks: list[tuple[int, int, int]] = []
-    for s in range(args.series):
-        idx = 0
-        while idx < args.samples_per_series:
-            sz = min(args.batch, args.samples_per_series - idx)
-            tasks.append((s, idx, sz))
-            idx += sz
-    print(f"batches: {len(tasks)} (batch_size={args.batch}, workers={args.workers})", flush=True)
-
-    sent = 0
-    failed = 0
-    t_start = time.time()
-    last_print = t_start
-
-    def work(t: tuple[int, int, int]) -> tuple[int, str, int]:
-        s, idx, sz = t
-        body = gen_batch(s, idx, sz, args.t0_ms, args.step_ms, args.name)
-        code, txt = post_request(args.url, body)
-        return code, txt, sz
-
-    with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
-        for code, txt, sz in ex.map(work, tasks):
-            if 200 <= code < 300:
-                sent += sz
-                report_ingest(args.progress_url, args.engine, sz)
-            else:
-                failed += sz
-                if failed <= 200_000:  # cap logs
-                    print(f"  fail code={code} {txt[:160]}", file=sys.stderr)
-            now = time.time()
-            if now - last_print >= 2.0:
-                rate = sent / (now - t_start)
-                pct = 100.0 * (sent + failed) / total
-                print(
-                    f"  progress {sent + failed:>12,}/{total:,} ({pct:5.1f}%)  "
-                    f"ok={sent:,} fail={failed:,}  rate={rate:,.0f}/s",
-                    flush=True,
-                )
-                last_print = now
-
-    dt = time.time() - t_start
-    print(
-        f"done in {dt:.1f}s  ok={sent:,}  fail={failed:,}  rate={sent/dt:,.0f} samples/s",
-        flush=True,
-    )
-    return 0 if failed == 0 else 2
+    p.add_argument("--rate-limit", type=int, default=0)
+    p.add_argument("--engine", default="")
+    p.add_argument("--progress-url", default=os.environ.get("BENCH_PHASE_URL", ""))
+    p.add_argument("--prepare-dir", type=Path)
+    a = p.parse_args()
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
+        directory = a.prepare_dir or Path(temp)
+        prepare(directory, a.series, a.samples_per_series, a.series_per_request,
+                a.batch, a.t0_ms, a.step_ms, a.name, a.labels_per_series, a.profile)
+        if not a.prepare_dir:
+            build_replay(directory)
+            replay(directory, a.url, a.workers, a.rate_limit, a.engine, a.progress_url)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
