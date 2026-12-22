@@ -4,7 +4,10 @@
 Used by perf_compare_ch_vm.py to ingest identical data into ClickHouse and
 VictoriaMetrics. Defaults match the one-billion-sample comparator workload.
 
-Wire format is hand-encoded (no .proto generation):
+The Python encoder is retained as an explicit compatibility baseline.
+Production preparation and replay use the Go binary in scripts/replay.
+
+Wire format:
     WriteRequest { repeated TimeSeries timeseries = 1; }
     TimeSeries   { repeated Label labels = 1; repeated Sample samples = 2; }
     Label        { string name = 1; string value = 2; }
@@ -25,7 +28,6 @@ import struct
 import time
 
 import urllib.request
-from cramjam import snappy as _snappy
 
 if __package__:
     from . import signals
@@ -36,7 +38,8 @@ else:
 def snappy_compress(data: bytes) -> bytes:
     # Prometheus remote_write expects the raw (block) snappy format,
     # not the streaming/framed format.
-    return bytes(_snappy.compress_raw(data))
+    from cramjam import snappy
+    return bytes(snappy.compress_raw(data))
 
 
 def varint(n: int) -> bytes:
@@ -90,7 +93,7 @@ def report_ingest(
         pass
 
 
-def prepare(directory, series, points, rows, batch, t0_ms, step_ms, name, labels=3, profile="gauge"):
+def prepare_python(directory, series, points, rows, batch, t0_ms, step_ms, name, labels=3, profile="gauge"):
     """Write time-major batches. A group never spans multiple replay workers."""
     if min(series, points, rows, batch, step_ms) < 1 or labels < 3:
         raise ValueError("positive dimensions and at least three labels are required")
@@ -134,11 +137,57 @@ def prepare(directory, series, points, rows, batch, t0_ms, step_ms, name, labels
 
 def build_replay(directory):
     go = shutil.which("go") or "/usr/local/go/bin/go"
-    subprocess.run([go, "build", "-o", directory / "replay", Path(__file__).with_name("replay.go")],
-                   check=True)
+    binary = Path(directory).resolve() / "replay"
+    subprocess.run([go, "build", "-o", binary, "./scripts/replay"],
+                   cwd=Path(__file__).resolve().parents[1], check=True)
+    return binary
 
 
-def replay(directory, url, workers, rate, engine, progress_url, binary=None):
+def plan(series, points, rows, batch, t0_ms, step_ms, name, labels=3,
+         profile="gauge", *, panel=0, origin_ms=0):
+    return dict(profile=profile, name=name, series=series, samples_per_series=points,
+                series_per_request=rows, samples_per_series_per_request=batch,
+                t0_ms=t0_ms, step_ms=step_ms, labels=labels, panel_series=panel, origin_ms=origin_ms)
+
+
+def prepare_plan(directory, spec, binary, workers, shard_mib):
+    subprocess.run([binary, "-prepare", "-dir", directory, "-workers", str(workers),
+                    "-shard-mib", str(shard_mib)], input=json.dumps(spec), text=True, check=True)
+    return metadata(directory)
+
+
+def prepare(directory, series, points, rows, batch, t0_ms, step_ms, name, labels=3,
+            profile="gauge", *, binary=None, workers=8, shard_mib=256, panel=0, origin_ms=0):
+    """Build one deterministic request stream, shared by both engines."""
+    spec = plan(series, points, rows, batch, t0_ms, step_ms, name, labels, profile,
+                panel=panel, origin_ms=origin_ms)
+    if binary:
+        return prepare_plan(directory, spec, binary, workers, shard_mib)
+    with tempfile.TemporaryDirectory() as tmp:
+        return prepare_plan(directory, spec, build_replay(tmp), workers, shard_mib)
+
+
+def stream(binary, spec, workers, writers, ch_url, vm_url):
+    """Generate inputs once and load both stores outside query timing."""
+    cmd = [binary, "-prepare", "-url", ch_url, "-mirror-url", vm_url,
+           "-workers", str(workers), "-writers", str(writers)]
+    result = subprocess.run(cmd, input=json.dumps(spec), stdout=subprocess.PIPE,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def metadata(directory):
+    record = json.loads((directory / "manifest.json").read_text())
+    record.pop("requests", None)
+    record.pop("shards", None)
+    return record
+
+
+def verify(directory, binary):
+    subprocess.run([binary, "-dir", directory, "-verify"], check=True)
+
+
+def replay(directory, url, workers, rate, engine, progress_url, binary=None, *, quiet=False):
     report_ingest(progress_url, engine, reset=True, total=0)
     cmd = [binary or directory / "replay", "-dir", directory, "-url", url,
            "-workers", str(workers), "-rate", str(rate)]
@@ -153,7 +202,8 @@ def replay(directory, url, workers, rate, engine, progress_url, binary=None):
         if proc.wait() or result is None:
             raise RuntimeError(f"{engine} replay failed, see stderr for accepted and failed counts")
     report_ingest(progress_url, engine, total=result["samples"])
-    print(engine, result, flush=True)
+    if not quiet:
+        print(engine, result, flush=True)
     return result
 
 
@@ -169,19 +219,40 @@ def main():
     p.add_argument("--t0-ms", type=int, default=1_704_067_200_000)
     p.add_argument("--profile", choices=("gauge", "counter", signals.PROFILE), default=signals.PROFILE)
     p.add_argument("--name", default="bench_metric")
+    p.add_argument("--generator", choices=("go", "python"), default="go")
+    p.add_argument("--generator-workers", type=int, default=8)
+    p.add_argument("--shard-mib", type=int, default=256)
+    p.add_argument("--replay-bin", type=Path)
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--rate-limit", type=int, default=0)
     p.add_argument("--engine", default="")
     p.add_argument("--progress-url", default=os.environ.get("BENCH_PHASE_URL", ""))
-    p.add_argument("--prepare-dir", type=Path)
+    source = p.add_mutually_exclusive_group()
+    source.add_argument("--prepare-dir", type=Path)
+    source.add_argument("--replay-dir", type=Path, help="verify and send a prepared dataset")
+    source.add_argument("--verify-dir", type=Path, help="check a prepared dataset without writing")
     a = p.parse_args()
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
+        if a.replay_dir or a.verify_dir:
+            binary = a.replay_bin or build_replay(temp)
+            if a.verify_dir:
+                verify(a.verify_dir, binary)
+            else:
+                replay(a.replay_dir, a.url, a.workers, a.rate_limit, a.engine, a.progress_url, binary)
+            return
         directory = a.prepare_dir or Path(temp)
-        prepare(directory, a.series, a.samples_per_series, a.series_per_request,
+        args = (directory, a.series, a.samples_per_series, a.series_per_request,
                 a.batch, a.t0_ms, a.step_ms, a.name, a.labels_per_series, a.profile)
+        binary = a.replay_bin
+        if a.generator == "go" or not a.prepare_dir:
+            binary = binary or build_replay(temp)
+        if a.generator == "python":
+            prepare_python(*args)
+        else:
+            meta = prepare(*args, binary=binary, workers=a.generator_workers, shard_mib=a.shard_mib)
+            print("Prepared", meta, flush=True)
         if not a.prepare_dir:
-            build_replay(directory)
-            replay(directory, a.url, a.workers, a.rate_limit, a.engine, a.progress_url)
+            replay(directory, a.url, a.workers, a.rate_limit, a.engine, a.progress_url, binary)
 
 
 if __name__ == "__main__":
