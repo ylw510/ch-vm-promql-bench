@@ -8,7 +8,7 @@ For a cache-on and cache-off comparison, see [Rollup cache comparison](#rollup-c
 
 1. Ensures a **ClickHouse** binary via `clickhousectl` (default: newest version already downloaded locally). Missing tools prompt `Enter` to install.
 2. Packages that binary into a Docker image. **VictoriaMetrics** is the official image `victoriametrics/victoria-metrics` (default `v1.155.0`), started with `-retentionPeriod=100y`, `-search.maxPointsPerTimeseries=500000`, and `-search.disableCache` (rollup result cache off). Then starts **Prometheus + Grafana + cAdvisor**.
-3. Builds a Go replay client and prepares one Snappy-compressed remote-write stream for both engines.
+3. Runs the Go comparator. With `--refresh-data` it prepares one Snappy-compressed Remote Write dataset for both engines.
 4. Measures wall time through receipt of the complete HTTP response from both `/api/v1/query_range` endpoints. Each reported cell uses the median of the measured iterations.
 5. Validates one untimed warmup and each timed response against a separate Prometheus reference outside the timer. Only strictly matching results participate in rankings.
 6. Resource curves: cAdvisor scrapes the two engine containers; Grafana shows CPU and memory at five-second intervals for **insert** vs **query**, plus peaks.
@@ -17,35 +17,72 @@ The default write workload is **1,000,000,000 samples** across 500 series of 2,0
 
 ## Shared generator and replay
 
-The function benchmark and RollupCache both use [scripts/replay](scripts/replay).
+The [ordinary benchmark](internal/promql) and the [RollupCache benchmark](internal/rollup)
+both call the [Go dataset package](internal/dataset) directly. They also share the
+[range request timer and matrix decoder](internal/rangeapi).
 See the [design](DATASET_DESIGN.md) and the [100-million-sample measurements](DATASET_BENCHMARK.md).
-Use Linux, Python 3.10+, Go 1.19+, a C compiler with cgo enabled, and the system math
-library. The Go encoder calls the same libm sine function as the existing Python
-reference once per grid in batches to preserve floating-point results. Run
-`go mod download` before working offline. Python dependencies for the function
-benchmark and legacy encoder are in `requirements.txt`.
+
+Build on Linux with Go 1.19+, cgo, a C compiler and the system math library.
+Run `go mod download` before working offline. The Go encoder and Prometheus reference
+export share the same sample functions. Both use libm for deterministic gauge values.
 
 ```bash
-# Prepare once and verify without contacting either database.
-python3 scripts/remote_write.py --prepare-dir data/replay/example \
-  --series 1000 --samples-per-series 1000 --series-per-request 100 \
-  --batch 100 --step-ms 15000 --profile mixed-v1 --generator-workers 8
-python3 scripts/remote_write.py --verify-dir data/replay/example
+make build
+./build/bench promql --list-functions --only avg_over_time,rate
 
-# Send the prepared requests to each dedicated write endpoint.
-python3 scripts/remote_write.py --replay-dir data/replay/example --url http://127.0.0.1:9093/write
-python3 scripts/remote_write.py --replay-dir data/replay/example --url http://127.0.0.1:8428/api/v1/write
+# Prepare and verify 8,000 samples offline.
+./build/bench dataset generate --output data/replay/example \
+  --series 8 --samples-per-series 1000 --series-per-request 2 \
+  --batch 250 --step-ms 15000 --profile mixed-v1 --workers 2
+./build/bench dataset verify --input data/replay/example
+
+# Replay into dedicated benchmark stores. These commands append data.
+./build/bench dataset replay --input data/replay/example --engine clickhouse --workers 2
+./build/bench dataset replay --input data/replay/example --engine vm --workers 2
 ```
 
-The default Go generator uses up to eight encoders, with a 512 MiB buffer budget.
-`--generator-workers` limits parallel generation. `--shard-mib` sets a target
+`dataset replay` uses `CH_WRITE_URL` or `VM_WRITE_URL`. Pass `--url` to override the
+endpoint. `dataset generate --profile A` through `--profile D` creates only the primary
+RollupCache metric for the selected scale. For a custom shape, use `--profile rollup-v1`.
+Generation never starts a database. Set `--t0-ms` to pin the first sample.
+
+The benchmark, data tools, monitoring commands and dashboard generator use Go.
+Run `make build` to create `./build/bench`, or use `./scripts/bench.sh` to build
+and run the same CLI. Set `BENCH_BIN` to reuse an existing executable.
+`./run.sh` loads `config.env`, prepares the Docker stack and publishes history.
+Direct commands use the process environment.
+
+| Task | Command |
+|---|---|
+| Ordinary benchmark | `./run.sh` or `./build/bench promql` (the default subcommand) |
+| RollupCache | `./run.sh --rollup` or `./build/bench rollup` |
+| Local ClickHouse versions | `./run.sh --list-ch-versions` or `./build/bench ch-version list` |
+| Resolve an executable | `./build/bench ch-version resolve --version VERSION` |
+| Prepare, verify or replay a dataset | `./build/bench remote-write` with `--prepare-dir DIR`, `--verify-dir DIR` or `--replay-dir DIR` |
+| Monitoring and history | `./build/bench annotate\|peaks\|history\|snapshots\|exporter\|plugin` |
+| Regenerate provisioned dashboards | `make dashboards` |
+
+The former interpreter launchers have been removed. Pass their options to the
+corresponding Go subcommand. A custom `--remote-write-script` must be executable
+and accept the preparation flags of `bench remote-write`.
+
+Run `make test` for Go tests, including CLI, dataset and dashboard compatibility.
+To exercise all eight RollupCache families on a private 40-series fixture, set
+`ROLLUP_TEST_CH` and `ROLLUP_TEST_VM` to absolute executable paths and run
+`go test -count=1 -run ^TestTinyRollup$ ./internal/rollup`. The test uses temporary
+storage, reduced fixed-cardinality controls and two clients. It leaves the project
+history and Grafana files untouched.
+
+The benchmark uses up to eight encoders by default, with a 512 MiB buffer budget.
+`--generator-workers` limits benchmark generation. The standalone Go dataset commands use `--workers` (default 4). `--shard-mib` sets a target
 compressed file size (default 256 MiB). Large requests stay intact. Each file
 holds at most 32,768 requests. The last write publishes `manifest.json`.
 Single-file datasets keep the inline request index. Larger datasets use an
 index and checksum per shard. The same request stream has the same SHA-256
-across worker counts and shard sizes. Existing Python manifests remain readable.
-Use a new directory for each preparation. Select `--generator python` on the
-standalone script to compare against the legacy encoder.
+across worker counts and shard sizes. Existing manifests remain readable.
+Use a new directory for each preparation. For the original single-file layout
+with an inline request index, use `bench remote-write --generator single`.
+The old `--generator python` spelling is an alias for `single`. Both use Go.
 
 Replay verifies checksums and indexes before sending any data. Reads during
 replay are included in wall time. The payload queue uses at most 256 MiB by
@@ -85,20 +122,20 @@ viewer binds to loopback on `ROLLUP_GRAFANA_PORT` (default `13000`). Stop it wit
 `docker compose -f docker-compose.rollup.yml down`. The normal Grafana stack also
 includes this dashboard under `/d/ch-vm-rollup`.
 
-RollupCache streams generated blocks to the private P10 `/write` and VM
-`/api/v1/write` handlers. Each writer reuses its buffer after both acknowledgements.
-This mode measures query performance. Use the separate replay runs above to
-measure write throughput. Set `--dataset-dir data/replay/rollup` to persist
-and reuse historical segments keyed by their exact generation plan, including
-timestamps. Live tails always stream. Each scale records `loads.jsonl` with
-the plan, byte digest, actual sample count and delivery mode.
-Pre-migration SQL runs must be resumed with the original revision to avoid
-mixing different loading procedures.
+Before starting either database, RollupCache writes and verifies the primary data,
+lookback samples and companion metrics for the selected scale. The default directory
+is `data/replay/rollup/<plan-hash>/`. Use `--dataset-dir PATH` to choose a different
+parent. Matching plans reuse the files after verification. A change to the time grid
+creates a new directory, so reserve space for each retained dataset and both stores.
+The runner replays each segment from disk to ClickHouse `/write` and then VM
+`/api/v1/write`. Live seeds and appends use temporary files removed after each batch.
+Each scale's `loads.jsonl` records the sample counts, checksum, reuse status, path
+for retained segments and per-engine replay statistics.
 
 The runner prints a run directory before loading the first scale. To continue after
 an interruption, use `./run.sh --rollup --resume <run-directory-name>` with the original
-CPU affinity. The runner restores the grids and settings from `manifest.json`, checks
-both binary hashes, and keeps completed scales. It moves the unfinished scale under
+CPU affinity and loader revision. The runner restores the grids and settings from
+`manifest.json`, checks both binary hashes, and keeps completed scales. It moves the unfinished scale under
 `interrupted/` and restarts that scale with fresh stores. Only a complete matrix
 passes the final coverage check and appears in Grafana.
 
@@ -115,7 +152,7 @@ includes ClickHouse and VM with caching both on and off. Use `--profiles` or
 | A | 1,000 | 1 s | 24 h | 86,400,000 | 49 | 81 |
 | B | 10,000 | 15 s | 24 h | 57,600,000 | 49 | 81 |
 | C | 100,000 | 15 s | 24 h | 576,000,000 | 49 | 81 |
-| D | 1,000,000 | 15 s | 6 h | 1,440,000,000 | 49 | 81 |
+| D | 1,000,000 | 15 s | 24 h | 5,760,000,000 | 49 | 81 |
 
 | IDs | What the client does |
 |---|---|
@@ -140,10 +177,9 @@ accounted for separately in each profile's `config.json`.
   The runner creates 15-second control metrics for H1/H2 on A and B and for H3 on A.
   The H5 sparse series have staggered four-minute samples. All five cases verify output
   cardinality. H1–H3 and H5 have 361 evaluation slots per series and H4 has 5,761.
-- D keeps the primary one-million-series history at six hours. For the full matrix,
-  the first 100,000 series receive 21 earlier samples each for the initial lookback.
-  The first 10,000 also receive 18 hours of earlier data for full sliding and zoom
-  windows. These 45,300,000 extra samples are reported separately.
+- D has 5,760 samples per series. The full matrix adds 21 earlier samples to
+  the first 10,000 series for the five-minute lookback on the 24-hour grids.
+  These 210,000 samples are reported separately.
 - R1–R7 and P6 use independent 15-second streams with the requested history, up to
   seven days. Each realtime round seeds the prior window, writes the new tail,
   then measures one refresh by default. Increase `--live-steps` for a sustained run.
@@ -160,7 +196,7 @@ accounted for separately in each profile's `config.json`.
 
 Each round resets both rollup caches before any seed requests. The OS page cache stays
 warm. P10 and VM each have a 256 MiB rollup budget and a five-minute cache timestamp
-offset. The isolated VM uses `-search.maxSamplesPerQuery=2000000000` so it can verify
+offset. The isolated VM uses `-search.maxSamplesPerQuery=6000000000` so it can verify
 the entire D fixture in one request. Automatic cache reset for backfilled data is
 disabled for this synthetic dataset. The ClickHouse SQL query
 cache is off. `--read-ahead` controls ClickHouse rollup prefetch (default 7 steps).
@@ -190,12 +226,12 @@ counter reads occur outside the timer.
 
 ## Reproducible write and read comparison
 
-Install Go 1.19 or later and Python 3.10 or later. Use dedicated benchmark instances. The
+Build `./build/bench` as described above. Use dedicated benchmark instances. The
 `--refresh-data` option clears both stores unless you also pass `--skip-clear`.
 For empty, running instances you can bypass the Docker bootstrap entirely.
 
 ```bash
-python3 perf_compare_ch_vm.py --skip-start --skip-clear --refresh-data \
+./build/bench promql --skip-start --skip-clear --refresh-data \
   --series 100000 --samples-per-series 1000 --step-sec 15 \
   --series-per-request 10000 --samples-per-series-per-request 100 \
   --labels-per-series 5 --ingest-workers 4 --iters 5 --full-scan \
@@ -317,7 +353,7 @@ Calendar expressions consume `timestamp`. Logarithms and square roots consume `a
 ## Quick start
 
 ```bash
-pip3 install -r requirements.txt
+make build
 ./run.sh --yes --refresh-data
 ```
 
@@ -359,26 +395,45 @@ Each `./run.sh` writes `data/history/<timestamp>_<ch-version>.json` (ingest rate
 ```
 .
 ├── run.sh                         # bootstrap + comparator + Grafana annotations
-├── perf_compare_ch_vm.py
+├── cmd/bench/                     # Go CLI
+├── cmd/monitor/                   # static Go entry point for Compose
+├── internal/dataset/              # generation, sharding, checksums, replay
+├── internal/datasetcli/           # dataset commands and replay compatibility
+├── internal/promql/               # function benchmark and validation
+├── internal/rangeapi/             # shared HTTP timing and matrix decoding
+├── internal/rollup/               # private servers, fixtures, workloads and snapshots
+├── internal/monitor/              # exporter, history, resource sampling and annotations
+├── internal/report/               # atomic JSON and typed ClickHouse files
+├── internal/chversion/            # local ClickHouse version discovery and resolution
+├── internal/grafana/              # dashboard renderer and query templates
 ├── docker-compose.yml             # CH, VM, cAdvisor, Prometheus, Grafana, phase-exporter
 ├── docker/
 │   ├── Dockerfile.clickhouse
+│   ├── Dockerfile.monitor
 │   ├── prometheus/prometheus.yml
-│   └── grafana/                   # dashboard generator, snapshots queries and provisioning
+│   └── grafana/                   # provisioned dashboard JSON and data sources
 └── scripts/
     ├── ensure_runtime.sh          # binaries + compose
-    ├── ch_version.py              # local-first ClickHouse version resolve
-    ├── replay/                     # Go generation, sharding, verification and replay
-    ├── remote_write.py
-    ├── phase_exporter.py          # bench_phase + bench_history_* for Grafana
-    ├── grafana_annotate.py
-    ├── report_resource_peaks.py
-    └── record_bench_history.py    # append data/history after a run
+    ├── bench.sh                   # build and launch the shared Go CLI
+    ├── replay/                    # standalone Go Remote Write adapter
+    └── rollup_dashboard.sh        # standalone Grafana viewer
 ```
 
 ## Grafana dashboards
 
-The normal bootstrap verifies the SHA-256 of Grafana's ClickHouse plugin 4.8.2, provisions a read-only `bench_grafana` user and checks the data source. For an offline install, run `python3 scripts/install_grafana_plugin.py --archive /path/to/plugin.zip` with the official Linux archive for the host architecture. Grafana binds to localhost. To open the dashboards without running or clearing a benchmark, use `docker compose up -d` after preparing the ClickHouse binary. Regenerate the tracked JSON with `python3 docker/grafana/dashboards/_build.py`.
+The `phase-exporter` and `grafana-plugin` services build a static Go executable
+from `docker/Dockerfile.monitor`. Rebuild them after changing the monitoring code
+with `docker compose up -d --build phase-exporter grafana-plugin`. The exporter keeps
+the existing port 9101, state file and POST routes. It publishes the latest 40 runs
+as Prometheus metrics and all runs as typed files under `data/dashboard/`.
+
+The ordinary runner invokes `bench annotate`, `bench peaks` and `bench history`
+after the comparison. To rebuild only the five history tables from an archive copy,
+run `HISTORY_DIR=/path/to/copy/history ./build/bench snapshots > history.prom`.
+This writes the tables to the sibling `dashboard/` directory. RollupCache publishes
+its own summary, traces and query text after verifying every selected workload.
+
+The normal bootstrap verifies the SHA-256 of Grafana's ClickHouse plugin 4.8.2, provisions a read-only `bench_grafana` user and checks the data source. For an offline install, run `./scripts/bench.sh plugin --archive /path/to/plugin.zip` with the official Linux archive for the host architecture. Grafana binds to localhost. To open the dashboards without running or clearing a benchmark, use `docker compose up -d` after preparing the ClickHouse binary. Regenerate the tracked JSON with `make dashboards`.
 
 **Live resources** use 5s cAdvisor housekeeping, Prometheus scraping, exporter memory polling, Grafana refresh and history sampling. CPU and ingest rates use 20s windows. Phase curves have gaps outside the active phase. A local cgroup v2 counter at each phase boundary supplies CPU seconds and insert CPU seconds per million accepted points. The phase includes replay startup, and query phases include both engines' alternating requests. An unavailable counter or a missing scrape leaves a blank. The async queue dashboard reads the finer 1s samples in `system.metric_log` every 5s.
 

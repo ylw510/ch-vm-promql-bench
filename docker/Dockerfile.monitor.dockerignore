@@ -1,0 +1,6 @@
+**
+!go.mod
+!internal/report/*.go
+!internal/monitor/*.go
+!cmd/monitor/*.go
+**/*_test.go

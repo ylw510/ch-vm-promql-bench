@@ -126,15 +126,15 @@ ensure_clickhouse_binary() {
     echo "ClickHouse version requested: ${want}"
   fi
   local line ver path
-  if ! line="$(python3 "${ROOT}/scripts/ch_version.py" resolve --version "${want}")"; then
+  if ! line="$("${ROOT}/scripts/bench.sh" ch-version resolve --version "${want}")"; then
     echo "Could not resolve ClickHouse version via clickhousectl." >&2
-    python3 "${ROOT}/scripts/ch_version.py" list || true
+    "${ROOT}/scripts/bench.sh" ch-version list || true
     exit 1
   fi
   ver="${line%%$'\t'*}"
   path="${line#*$'\t'}"
   if [[ -z "${ver}" || -z "${path}" || "${ver}" == "${path}" ]]; then
-    echo "ch_version.py did not print VERSION<TAB>PATH: ${line}" >&2
+    echo "bench ch-version did not print VERSION<TAB>PATH: ${line}" >&2
     exit 1
   fi
   echo "Resolved ClickHouse ${ver} at ${path}"
@@ -194,9 +194,9 @@ stack_up() {
   if ! docker compose ps --status running --format '{{.Name}}' | grep -q '^bench-grafana$'; then
     confirm "Start the benchmark and monitoring containers with docker compose?" || exit 1
   fi
-  python3 scripts/install_grafana_plugin.py
-  python3 -c 'from pathlib import Path; from scripts.rollup.snapshot import prepare; prepare(Path("data/dashboard"))'
-  docker compose build clickhouse
+  scripts/bench.sh plugin
+  "${BENCH_BIN:-${ROOT}/build/bench}" dashboard prepare
+  docker compose build clickhouse phase-exporter grafana-plugin
   docker compose up -d
   # Provisioning and scrape settings in bind mounts are read at startup.
   docker compose restart phase-exporter prometheus grafana
@@ -213,7 +213,7 @@ wait_stack() {
       && curl -sf http://127.0.0.1:9101/metrics >/dev/null 2>&1; then
       if ! curl -fsS -u "${GRAFANA_USER:-admin}:${GRAFANA_PASSWORD:-admin}" \
         http://127.0.0.1:3000/api/datasources/uid/clickhouse/health | \
-        python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "OK")'; then
+        "${BENCH_BIN:-${ROOT}/build/bench}" dashboard health; then
         echo "Grafana ClickHouse data source is not ready." >&2
         sleep 2
         continue

@@ -27,13 +27,13 @@
 
 ### 复现离线生成
 
-下面的 Bash 命令使用保留的 Python 基线和 Go 编码器。每次执行写入新目录，两种形状和两种实现合计约需 3.7 GB 磁盘。调整 CPU 列表以匹配本机。命令只准备并校验数据，不启动服务。重复五次采集中位数时应交替执行先后顺序。
+历史基线取自 `e6ca708`。当前版本只包含 Go 生成器。以下命令重新测量两种形状的 Go 造数耗时，合计约需 1.9 GB 磁盘。请按本机拓扑调整 CPU 列表。每次执行写入新目录，只准备并校验数据，不启动服务。校验输出中的样本数和压缩流摘要可与上表对照。
 
 ```bash
 set -euo pipefail
 mkdir -p build
 work=$(mktemp -d build/prepare.XXXXXXXX)
-go build -o "$work/replay" ./scripts/replay
+go build -o "$work/bench" ./cmd/bench
 for shape in wide long; do
   if [[ $shape == wide ]]; then
     dims=(--series 100000 --samples-per-series 1000 --step-ms 15000
@@ -42,22 +42,11 @@ for shape in wide long; do
     dims=(--series 50 --samples-per-series 2000000 --step-ms 1000
           --series-per-request 1 --batch 50000 --labels-per-series 3)
   fi
-  for gen in python go; do
-    dest="$work/$shape-$gen"
-    taskset -c 2,4,6,8,10,12,14,16 /usr/bin/time -f '%e s, %M KiB' \
-      python3 scripts/remote_write.py --prepare-dir "$dest" --generator "$gen" \
-      --replay-bin "$work/replay" --generator-workers 8 --profile mixed-v1 \
-      --t0-ms 1704067200000 "${dims[@]}"
-    "$work/replay" -verify -dir "$dest"
-  done
-  python3 - "$work/$shape-python" "$work/$shape-go" <<'PY'
-import json, sys
-from pathlib import Path
-manifests = [json.loads((Path(p) / "manifest.json").read_text()) for p in sys.argv[1:]]
-assert all(m["samples"] == 100_000_000 for m in manifests)
-assert manifests[0]["sha256"] == manifests[1]["sha256"]
-print("Matched compressed stream", manifests[0]["sha256"])
-PY
+  dest="$work/$shape"
+  taskset -c 2,4,6,8,10,12,14,16 /usr/bin/time -f '%e s, %M KiB' \
+    "$work/bench" remote-write --prepare-dir "$dest" --generator-workers 8 \
+    --profile mixed-v1 --t0-ms 1704067200000 "${dims[@]}"
+  "$work/bench" dataset verify --input "$dest"
 done
 ```
 

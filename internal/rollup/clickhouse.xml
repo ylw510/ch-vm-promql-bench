@@ -1,0 +1,25 @@
+<clickhouse>
+<logger><level>warning</level><console>true</console></logger>
+<path>{{.Work}}/ch/</path><tmp_path>{{.Work}}/ch-tmp/</tmp_path>
+<listen_host>127.0.0.1</listen_host><http_port>{{.SQL}}</http_port>
+<max_server_memory_usage>20000000000</max_server_memory_usage>
+<query_log><flush_interval_milliseconds>1000</flush_interval_milliseconds></query_log>
+<profiles><default>
+    <max_threads>{{.Threads}}</max_threads>
+    <enable_time_series_table>1</enable_time_series_table>
+    <enable_time_series_aggregate_functions>1</enable_time_series_aggregate_functions>
+    <use_time_series_rollup_cache>1</use_time_series_rollup_cache>
+    <time_series_rollup_cache_timestamp_offset>300</time_series_rollup_cache_timestamp_offset>
+    <time_series_rollup_cache_read_ahead_steps>{{.ReadAhead}}</time_series_rollup_cache_read_ahead_steps>
+    <use_query_cache>0</use_query_cache><use_query_condition_cache>0</use_query_condition_cache>
+    <max_memory_usage>14000000000</max_memory_usage>
+    <log_queries>1</log_queries><log_profile_events>1</log_profile_events>
+</default></profiles>
+<users><default><password></password><networks><ip>127.0.0.1</ip></networks>
+<profile>default</profile><quota>default</quota></default></users><quotas><default/></quotas>
+<prometheus><port>{{.Prom}}</port><handlers><range>
+    <url>/api/v1/query_range</url><handler><type>query_api</type><table>default.rc</table></handler>
+</range><ingest>
+    <url>/write</url><handler><type>remote_write</type><table>default.rc</table></handler>
+</ingest></handlers></prometheus>
+</clickhouse>

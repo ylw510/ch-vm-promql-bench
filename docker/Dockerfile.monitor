@@ -1,0 +1,12 @@
+FROM golang:1.25-alpine AS builder
+WORKDIR /src
+COPY go.mod ./
+COPY internal/report ./internal/report
+COPY internal/monitor ./internal/monitor
+COPY cmd/monitor ./cmd/monitor
+RUN CGO_ENABLED=0 GOPROXY=off go build -trimpath -o /monitor ./cmd/monitor
+
+FROM scratch
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /monitor /monitor
+ENTRYPOINT ["/monitor"]

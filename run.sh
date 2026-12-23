@@ -12,6 +12,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 export ROOT
+export BENCH_ROOT="${ROOT}"
 export PATH="${HOME}/.local/bin:/usr/local/bin:${PATH}"
 
 if [[ -f "${ROOT}/config.env" ]]; then
@@ -27,6 +28,7 @@ ASSUME_YES=0
 SKIP_BOOTSTRAP=0
 LIST_CH=0
 LIST_FUNCTIONS=0
+SHOW_HELP=0
 CH_VERSION="${CH_VERSION:-}"
 PASS=()
 while [[ $# -gt 0 ]]; do
@@ -50,6 +52,7 @@ while [[ $# -gt 0 ]]; do
     --yes|-y) ASSUME_YES=1 ;;
     --skip-bootstrap) SKIP_BOOTSTRAP=1 ;;
     --list-ch-versions) LIST_CH=1 ;;
+    --help|-h) SHOW_HELP=1; PASS+=("$1") ;;
     --list-functions) LIST_FUNCTIONS=1; PASS+=("$1") ;;
     --ch-version)
       VERSION_REQUESTED=1
@@ -74,16 +77,15 @@ if [[ "$ROLLUP" == 1 ]]; then
     echo "Use --ch-bin and --list with --rollup" >&2
     exit 2
   fi
-  export PYTHONPATH="${ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
-  exec python3 -m scripts.rollup "${PASS[@]}"
+  exec "${ROOT}/scripts/bench.sh" rollup "${PASS[@]}"
 fi
 
-if [[ "${LIST_FUNCTIONS}" == "1" ]]; then
-  exec python3 "${ROOT}/perf_compare_ch_vm.py" "${PASS[@]}"
+if [[ "${LIST_FUNCTIONS}" == "1" || "${SHOW_HELP}" == "1" ]]; then
+  exec "${ROOT}/scripts/bench.sh" promql "${PASS[@]}"
 fi
 
 if [[ "${LIST_CH}" == "1" ]]; then
-  python3 "${ROOT}/scripts/ch_version.py" list
+  "${ROOT}/scripts/bench.sh" ch-version list
   exit 0
 fi
 
@@ -115,14 +117,14 @@ echo '[]' > "${BENCH_PHASE_FILE}"
 export BENCH_LAST_RUN="${BENCH_LAST_RUN:-${ROOT}/data/history/last_run.json}"
 run_started=$(date +%s%N)
 set +e
-python3 "${ROOT}/perf_compare_ch_vm.py" --skip-start "${PASS[@]+"${PASS[@]}"}"
+"${ROOT}/scripts/bench.sh" promql --skip-start "${PASS[@]+"${PASS[@]}"}"
 status=$?
 set -e
 
-python3 "${ROOT}/scripts/grafana_annotate.py" || true
-python3 "${ROOT}/scripts/report_resource_peaks.py" || true
+"${BENCH_BIN:-${ROOT}/build/bench}" annotate || true
+"${BENCH_BIN:-${ROOT}/build/bench}" peaks || true
 if [[ -f "${BENCH_LAST_RUN}" ]] && (( $(date -r "${BENCH_LAST_RUN}" +%s%N) >= run_started )); then
-    python3 "${ROOT}/scripts/record_bench_history.py" || true
+    "${BENCH_BIN:-${ROOT}/build/bench}" history || true
 fi
 echo
 echo "Grafana overview:  ${GRAFANA_URL:-http://127.0.0.1:3000}/d/ch-vm-overview"

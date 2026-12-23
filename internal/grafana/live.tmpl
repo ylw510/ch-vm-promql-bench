@@ -1,0 +1,49 @@
+{{define "position"}}{"h":{{.H}},"w":{{.W}},"x":{{.X}},"y":{{.Y}}}{{end}}
+{{define "live"}}
+  {{if eq .Kind "row"}}
+  {
+    "collapsed":false,"gridPos":{{template "position" .}},
+    "id":{{.ID}},"title":{{json .Title}},"type":"row"
+  }
+  {{else if eq .Kind "table"}}
+  {
+    "datasource":{{template "prometheus"}},"description":{{json .Description}},
+    "fieldConfig":{"defaults":{"decimals":2,"unit":"percentunit","custom":{"align":"auto"}}},
+    "gridPos":{{template "position" .}},"id":{{.ID}},
+    "options":{"showHeader":true,"sortBy":[{"displayName":"Value","desc":true}]},
+    "targets":[{"expr":{{json (index .Targets 0).Expr}},"format":"table","instant":true,"refId":"A"}],
+    "title":{{json .Title}},
+    "transformations":[{"id":"organize","options":{
+      "excludeByName":{"Time":true,"__name__":true,"job":true,"instance":true,"engine":true,"source":true},
+      "renameByName":{"Value":"Share of RSS"}
+    }}],
+    "type":"table"
+  }
+  {{else}}
+  {
+    "datasource":{{if .SQL}}{{template "clickhouse"}}{{else}}{{template "prometheus"}}{{end}},
+    "fieldConfig":{"defaults":{
+      {{if eq .Kind "stat"}}
+      "decimals":{{.Decimals}},
+      {{else if .Bars}}
+      "custom":{"drawStyle":"bars","fillOpacity":70,"lineWidth":1,"barAlignment":0,"spanNulls":false},
+      {{else}}
+      "custom":{"fillOpacity":12,"lineWidth":2,"spanNulls":false},
+      {{end}}
+      "unit":{{json .Unit}}
+    }},
+    "gridPos":{{template "position" .}},"id":{{.ID}},
+    {{if eq .Kind "stat"}} "options":{"graphMode":"none","reduceOptions":{"calcs":["lastNotNull"]}},{{end}}
+    "title":{{json .Title}},"type":{{json .Kind}},
+    {{if .SQL}}
+    "targets":[{"datasource":{{template "clickhouse"}},"editorType":"sql","format":0,
+      "queryType":"timeseries","rawQuery":true,"rawSql":{{json .SQL}},"refId":"A"}],
+    "description":{{json .Description}}
+    {{else}}
+    "targets":[{{$stat := eq .Kind "stat"}}{{range $i,$target := .Targets}}{{if $i}},{{end}}{
+      "expr":{{json .Expr}},"legendFormat":{{json .Legend}},"refId":{{json .Ref}}{{if $stat}},"instant":true{{end}}
+    }{{end}}]
+    {{end}}
+  }
+  {{end}}
+{{end}}

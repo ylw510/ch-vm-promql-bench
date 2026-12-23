@@ -1,0 +1,67 @@
+{{define "report"}}
+{
+  "id":{{.ID}}, "title":{{json .Title}}, "description":{{json .Description}},
+  "type":{{json .Kind}}, "datasource":{{template "clickhouse"}},
+  "targets":[{"datasource":{{template "clickhouse"}},"refId":"A","rawSql":{{json .SQL}},
+              "format":1,"queryType":"table","editorType":"sql","rawQuery":true}],
+  "options":{{template "reportOptions" .}},
+  "gridPos":{"x":{{.X}},"y":{{.Y}},"h":{{.H}},"w":{{.W}}},
+  "fieldConfig":{
+    "defaults":{{template "defaults" .}},
+    "overrides":[{{range $i,$o:=.Overrides}}{{if $i}},{{end}}{
+      "matcher":{"id":{{json .Matcher}},"options":{{json .Name}}},
+      "properties":[
+        {{if .Steps}}
+        {"id":"custom.cellOptions","value":{"type":"color-background","mode":"basic"}},
+        {"id":"color","value":{"mode":"thresholds"}},
+        {"id":"thresholds","value":{"mode":"absolute","steps":{{json .Steps}}}}
+        {{else if eq .Property "color"}}
+        {"id":"color","value":{"mode":"fixed","fixedColor":{{json .Value}}}}
+        {{else}}
+        {"id":{{json .Property}},"value":{{json .Value}}}
+        {{end}}
+      ]
+    }{{end}}]
+  }
+}
+{{end}}
+
+{{define "reportOptions"}}
+  {{if eq .Kind "table"}}
+    {"showHeader":true,"cellHeight":"sm","footer":{"show":false}}
+  {{else if eq .Kind "stat"}}
+    {"graphMode":"none","colorMode":"value","textMode":"value",
+     "reduceOptions":{"calcs":["lastNotNull"],"values":false}}
+  {{else if not .Bars}}
+    {"orientation":"horizontal","xField":"grid","showValue":"auto","barWidth":0.9,
+     "groupWidth":0.78,"legend":{"showLegend":true,"placement":"bottom"}}
+  {{else}}
+    {"orientation":"vertical","stacking":"none","xField":"workload",
+     "groupWidth":{{if .Timeline}}0.96{{else}}0.78{{end}},
+     "barWidth":{{if .Timeline}}1{{else}}0.89{{end}},
+     "showValue":"never","xTickLabelRotation":0,"xTickLabelMaxLength":{{if .Timeline}}20{{else}}14{{end}},
+     "legend":{"showLegend":true,"displayMode":"list","placement":"bottom"},
+     "tooltip":{"mode":"multi","sort":"none"}{{if .Timeline}},"xTickLabelSpacing":200{{end}}}
+  {{end}}
+{{end}}
+
+{{define "defaults"}}
+  {{if eq .Kind "barchart"}}
+    {{if .Bars}}
+      {"unit":"ms","min":0,"decimals":2,"custom":{"fillOpacity":90,"lineWidth":0}}
+    {{else}}
+      {"unit":"ms","color":{"mode":"palette-classic"}}
+    {{end}}
+  {{else}}
+    {"unit":{{json .Unit}},"noValue":"—","custom":{"align":"auto","minWidth":85}
+    {{if eq .Kind "stat"}}
+      {{if .Color}}
+        ,"color":{"mode":"fixed","fixedColor":{{json .Color}}},"decimals":{{.Decimals}}
+      {{else}}
+        ,"color":{"mode":"thresholds"},"decimals":0,
+        "thresholds":{"mode":"absolute","steps":[{"value":null,"color":"green"},{"value":1,"color":"red"}]}
+      {{end}}
+    {{end}}
+    }
+  {{end}}
+{{end}}

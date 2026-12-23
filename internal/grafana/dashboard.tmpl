@@ -1,0 +1,34 @@
+{{define "clickhouse"}}{"type":"grafana-clickhouse-datasource","uid":"clickhouse"}{{end}}
+{{define "prometheus"}}{"type":"prometheus","uid":"prometheus"}{{end}}
+
+{{define "dashboard" -}}
+{
+  "annotations":{"list":[{
+    "builtIn":1, "datasource":{"type":"grafana","uid":"-- Grafana --"},
+    "enable":true, "hide":true, "iconColor":"rgba(0, 211, 255, 1)",
+    "name":"Annotations & Alerts", "type":"dashboard"
+  }]},
+  "editable":true, "fiscalYearStartMonth":0, "graphTooltip":1,
+  "links":[{{range $i,$link := .Links}}{{if $i}},{{end}}{
+    "asDropdown":false,"icon":"dashboard","includeVars":true,"keepTime":true,
+    "tags":[],"targetBlank":false,"title":{{json .Title}},"tooltip":"",
+    "type":"link","url":{{json (print "/d/" .UID)}}
+  }{{end}}],
+  "liveNow":true,
+  "panels":[{{range $i,$panel := .Panels}}{{if $i}},{{end}}
+    {{if $.Refresh}}{{template "live" .}}{{else}}{{template "report" .}}{{end}}
+  {{end}}],
+  "refresh":{{json .Refresh}}, "schemaVersion":39,
+  "tags":["clickhouse","victoriametrics","cadvisor","bench"],
+  "templating":{"list":[{{range $i,$var := .Variables}}{{if $i}},{{end}}{
+    "name":{{json .Name}},"label":{{json .Label}},"type":"query",
+    "datasource":{{template "clickhouse"}},
+    "query":{{json .Query}},"definition":{{json .Query}},
+    "refresh":1,"sort":0,"multi":false,"includeAll":false,"current":{},"options":[]
+  }{{end}}]},
+  "time":{"from":"now-1h","to":"now"},
+  "timepicker":{"refresh_intervals":["5s","10s","30s","1m","5m"]},
+  "timezone":"browser","title":{{json (print "CH vs VM · " .Title)}},
+  "uid":{{json .UID}},"version":5
+}
+{{- end}}

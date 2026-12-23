@@ -49,7 +49,9 @@ services:
       retries: 30
 
   phase-exporter:
-    image: python:3.12-alpine
+    build: &monitor-build
+      context: .
+      dockerfile: docker/Dockerfile.monitor
     container_name: bench-phase-exporter
     environment:
       STATE_FILE: /data/bench-exporter-state.json
@@ -57,10 +59,8 @@ services:
       CLICKHOUSE_URL: http://clickhouse:8123
       VICTORIAMETRICS_URL: http://victoriametrics:8428
     volumes:
-      - ./scripts/dashboard_data.py:/app/dashboard_data.py:ro
-      - ./scripts/phase_exporter.py:/app/phase_exporter.py:ro
       - ./data:/data
-    command: ["python", "/app/phase_exporter.py"]
+    command: ["exporter"]
     ports:
       - "9101:9101"
 
@@ -113,11 +113,10 @@ services:
       - phase-exporter
 
   grafana-plugin:
-    image: python:3.12-alpine
+    build: *monitor-build
     volumes:
-      - ./scripts/install_grafana_plugin.py:/install.py:ro
       - ./docker/grafana/plugins:/plugins
-    command: ["python", "/install.py", "--dir", "/plugins"]
+    command: ["plugin", "--dir", "/plugins"]
 
   grafana:
     image: grafana/grafana:11.3.0
