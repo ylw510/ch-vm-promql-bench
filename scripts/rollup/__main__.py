@@ -151,6 +151,10 @@ def arguments():
     parser.add_argument("--ticks", type=int, default=128, help="Historical one-step slides per round")
     parser.add_argument("--live-steps", type=int, default=1, help="Wall-clock refreshes per round")
     parser.add_argument("--concurrency", nargs="+", type=int, default=[1, 4, 8, 16])
+    parser.add_argument("--dataset-dir", type=Path, help="reuse prepared historical segments, keyed by exact plan")
+    parser.add_argument("--generator-workers", type=int, default=8)
+    parser.add_argument("--ingest-workers", type=int, default=6)
+    parser.add_argument("--shard-mib", type=int, default=256)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--panel-series", type=int, default=128, help="Per-series and live panel width")
     parser.add_argument("--read-ahead", type=int, default=7)
@@ -163,9 +167,14 @@ def arguments():
         if len(sys.argv) != 3 or Path(args.resume).name != args.resume or args.resume in (".", ".."):
             parser.error("Use --resume RUN alone with a run directory name")
         return args
-    if (min(args.ticks, args.rounds, args.live_steps, args.threads, args.panel_series, *args.concurrency) < 1
+    if (min(args.ticks, args.rounds, args.live_steps, args.threads, args.panel_series, args.generator_workers,
+            args.ingest_workers, args.shard_mib, *args.concurrency) < 1
             or args.ticks > 180 or max(args.concurrency) > 16 or args.read_ahead < 0):
         parser.error("Use positive dimensions, at most 180 ticks and 16 clients, and nonnegative read-ahead")
+    if args.dataset_dir:
+        args.dataset_dir = args.dataset_dir.expanduser().resolve()
+    if max(args.generator_workers, args.ingest_workers) > 1024:
+        parser.error("At most 1024 generation or ingestion workers")
     if len(set(args.profiles)) != len(args.profiles) or len(set(args.concurrency)) != len(args.concurrency):
         parser.error("Duplicate profiles or concurrency levels")
     for key in ("ch_bin", "vm_bin"):
@@ -184,6 +193,8 @@ def resume_run(base):
         binary = Path(getattr(options, engine+"_bin"))
         check(digest(binary) == manifest[engine+"_sha"], f"{engine} binary changed since the first attempt")
         setattr(options, engine+"_bin", binary)
+    if getattr(options, "dataset_dir", None):
+        options.dataset_dir = Path(options.dataset_dir)
     check(sorted(os.sched_getaffinity(0)) == manifest["cpus"], "Use the original CPU affinity")
     return options, manifest
 
@@ -212,6 +223,8 @@ def main():
     if args.resume:
         base = root/args.resume
         args, meta = resume_run(base)
+        check(meta.get("loader") == "remote-write-v2",
+              "This run used the older SQL loader. Use its original revision to resume without mixing loaders.")
         end = meta["end"]
     else:
         end = int(time.time() - 86400) // 3600 * 3600
@@ -230,7 +243,7 @@ def main():
                       f"scrape={case.interval(p)}s", case.targets[0])
         return
     if meta is None:
-        meta = dict(ch_sha=digest(args.ch_bin), vm_sha=digest(args.vm_bin), cpus=sorted(os.sched_getaffinity(0)),
+        meta = dict(loader="remote-write-v2", ch_sha=digest(args.ch_bin), vm_sha=digest(args.vm_bin), cpus=sorted(os.sched_getaffinity(0)),
                     end=end, options={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()})
         base.mkdir(parents=True)
         (base/"manifest.json").write_text(json.dumps(meta, indent=2))

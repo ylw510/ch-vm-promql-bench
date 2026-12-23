@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import math
 import tempfile
 from scripts import parts, phase_cpu, remote_write, signals
@@ -224,7 +223,7 @@ def clear_vm(vm_data_path: str, vm_pid_file: str, vm_start_script: str) -> None:
     vm_start(vm_start_script)
 
 
-def prepare_dataset(args, ctx, dest):
+def prepare_dataset(args, ctx, dest, binary):
     gauges, counters = signals.layout(ctx.series, args.profile)
     expected = dict(profile=args.profile, gauge_series=gauges, counter_series=counters, series=ctx.series, samples_per_series=ctx.samples_per_series,
                     t0_ms=ctx.start * 1000, step_ms=ctx.step_sec * 1000,
@@ -233,22 +232,21 @@ def prepare_dataset(args, ctx, dest):
                     samples_per_series_per_request=args.ingest_batch, samples=ctx.total_samples)
     manifest = dest / "manifest.json"
     if not manifest.exists():
-        subprocess.run([sys.executable, args.remote_write_script, "--prepare-dir", dest, "--profile", args.profile,
-                        "--series", str(ctx.series), "--samples-per-series", str(ctx.samples_per_series),
-                        "--series-per-request", str(args.series_per_request), "--batch", str(args.ingest_batch),
-                        "--labels-per-series", str(args.labels_per_series), "--step-ms", str(ctx.step_sec * 1000),
-                        "--t0-ms", str(ctx.start * 1000)], check=True)
-    meta = json.loads(manifest.read_text())
-    meta.pop("requests")
+        cmd = [sys.executable, args.remote_write_script, "--prepare-dir", dest, "--profile", args.profile,
+               "--series", str(ctx.series), "--samples-per-series", str(ctx.samples_per_series),
+               "--series-per-request", str(args.series_per_request), "--batch", str(args.ingest_batch),
+               "--labels-per-series", str(args.labels_per_series), "--step-ms", str(ctx.step_sec * 1000),
+               "--t0-ms", str(ctx.start * 1000)]
+        if Path(args.remote_write_script).resolve() == ROOT / "scripts" / "remote_write.py":
+            cmd.extend(["--replay-bin", binary, "--generator-workers", str(args.generator_workers),
+                        "--shard-mib", str(args.shard_mib)])
+        subprocess.run(cmd, check=True)
+    meta = remote_write.metadata(dest)
     for key, value in expected.items():
         if meta.get(key) != value:
             raise ValueError(f"dataset {key} does not match {value}")
-    with (dest / "payload.bin").open("rb") as f:
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            digest.update(chunk)
-    if digest.hexdigest() != meta["sha256"]:
-        raise ValueError("dataset checksum mismatch")
+    # Reject incomplete or corrupt shards before clearing either benchmark store.
+    remote_write.verify(dest, binary)
     return meta
 
 
@@ -465,6 +463,8 @@ def main() -> int:
         default="single",
         help="single=i-0 only, all=all series of the selected metric",
     )
+    p.add_argument("--generator-workers", type=int, default=8)
+    p.add_argument("--shard-mib", type=int, default=256)
     p.add_argument("--ingest-workers", type=int, default=8)
     p.add_argument("--ingest-batch", "--samples-per-series-per-request", type=int, default=50_000)
     p.add_argument("--series-per-request", type=int, default=1)
@@ -540,6 +540,8 @@ def main() -> int:
     if min(args.series, args.samples_per_series, args.step_sec, args.ingest_workers,
            args.ingest_batch, args.series_per_request, args.iters) < 1 or args.rate_limit < 0 or args.labels_per_series < 3:
         p.error("invalid dimensions, rate or labels")
+    if not 1 <= args.generator_workers <= 1024 or args.ingest_workers > 1024 or args.shard_mib < 1:
+        p.error("use 1 to 1024 workers and a positive shard size")
     if not all(math.isfinite(v) and v >= 0 for v in (args.rel_tol, args.abs_tol, args.tan_input_tol)):
         p.error("invalid numeric tolerance")
     errors = validate_vm_grid_limits(ctx, cases, args.window_phase)
@@ -554,15 +556,15 @@ def main() -> int:
             dest = (args.dataset_dir or Path(tmp)).resolve()
             if not args.skip_ingest:
                 dest.mkdir(parents=True, exist_ok=True)
-                remote_write.build_replay(Path(tmp))
-                dataset = prepare_dataset(args, ctx, dest)
+                binary = remote_write.build_replay(Path(tmp))
+                dataset = prepare_dataset(args, ctx, dest, binary)
             if not args.skip_clear:
                 clear_clickhouse(args.ch_client)
                 clear_vm(args.vm_data_path, args.vm_pid_file, args.vm_start_script)
             elif not args.skip_start:
                 vm_start(args.vm_start_script)
             if not args.skip_ingest:
-                ingest_stats = ingest_all(args, ctx, dest, Path(tmp) / "replay")
+                ingest_stats = ingest_all(args, ctx, dest, binary)
     elif not args.skip_start:
         vm_start(args.vm_start_script)
 
